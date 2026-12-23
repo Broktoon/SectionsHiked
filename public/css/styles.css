@@ -1302,3 +1302,95 @@ th {
   .choice-row { flex-wrap: wrap; }
   .form-group .choice-row label { flex: 1 1 100%; }
 }
+
+/* ===================================================================
+   Trail groups — "National Scenic Trails" and "Other Trails"
+=================================================================== */
+.trail-group-heading {
+  margin: 8px 0 0;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.trail-group .trail-grid { padding-bottom: 24px; }
+
+/* A trail with no logo shows its name as a text mark in the image well. */
+.trail-card-mark {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.trail-selector-group {
+  padding: 10px 16px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* ===================================================================
+   Settings panel — modal over the app; full-width sheet on phones
+=================================================================== */
+.settings-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;              /* above Leaflet's panes and controls */
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.settings-card {
+  width: 100%;
+  max-width: 480px;
+  background: var(--color-white);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: 8px 20px 16px;
+}
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.settings-header h2 { margin: 8px 0; font-size: 18px; }
+.settings-close {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 18px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--muted);
+}
+/* The whole row is the touch target, not just the checkbox. */
+.settings-option {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+.settings-option input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--color-primary);
+}
+.settings-option-text { display: flex; flex-direction: column; gap: 4px; }
+.settings-option-title { font-weight: 600; font-size: 15px; }
+.settings-option-hint { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.settings-status { min-height: 18px; font-size: 13px; color: var(--muted); }
+
+@media (max-width: 480px) {
+  .settings-panel { align-items: flex-end; padding: 0; }
+  .settings-card { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+}

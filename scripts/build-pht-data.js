@@ -1900,6 +1900,18 @@ async function main() {
   fs.writeFileSync(path.join(DATA, 'trail.geojson'), JSON.stringify(out.geojson));
   console.log('\nWrote points.json, trail.geojson, pht_meta.json');
   console.log('If the spine total moved, update trails.js totalMiles (currently 529.14).');
+  // public/trails/shared-miles.json maps C&O towpath miles onto THIS trail's
+  // axis, so it goes stale whenever these points change.
+  const shared = path.join(__dirname, '..', 'public', 'trails', 'shared-miles.json');
+  if (fs.existsSync(shared)) {
+    const stale = JSON.parse(fs.readFileSync(shared, 'utf8')).overlaps
+      .filter(o => o.b === 'potomac-heritage-trail' || o.a === 'potomac-heritage-trail')
+      .filter(o => !o.b_source || o.b_source.points !== out.slim.length || o.b_source.built !== out.meta.trail.built);
+    for (const o of stale) {
+      console.log('SHARED MILES STALE: ' + o.id + ' was built against an older PHT.'
+        + ' Re-run the build of ' + o.a + ' (scripts/build-coc-data.js) to refresh public/trails/shared-miles.json.');
+    }
+  }
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

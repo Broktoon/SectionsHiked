@@ -11,6 +11,33 @@ let _drawerOpen = false;
 let _floraEntries = [];
 let _formModeActive = false;
 
+// User settings. Every key the app reads has a default here, so a profile
+// that has never saved a setting (or a database without the settings column
+// yet) behaves exactly as the defaults say.
+const SETTINGS_DEFAULTS = {
+  // Count a hike on every trail that shares its ground (shared-miles.js).
+  // Off by default: it changes what the progress bars mean, so it is the
+  // hiker's choice to make.
+  share_overlapping_miles: false,
+};
+let _settings = { ...SETTINGS_DEFAULTS };
+let _settingsSaveable = true;
+
+// The rows shown and counted on one trail: its own, plus other trails' hikes
+// projected onto it when the hiker has chosen to share overlapping miles.
+function trailSegments(trailId) {
+  return segmentsForTrail(_allSegments, trailId, _settings.share_overlapping_miles);
+}
+
+const TRAIL_GROUPS = [
+  { category: 'nst',   heading: 'National Scenic Trails' },
+  { category: 'other', heading: 'Other Trails' },
+];
+const trailCategory = t => t.category ?? 'nst';
+
+const DEFAULT_MILE_NOTE = 'Miles are northbound (NOBO) — the same numbers on trail signs and in guidebooks like the AWOL.';
+const DEFAULT_MILE_LABEL = 'Northbound mile';
+
 const STATE_NAMES = {
   AL:'Alabama', AZ:'Arizona', CA:'California', CO:'Colorado',
   CT:'Connecticut', DC:'District of Columbia', FL:'Florida',
@@ -139,30 +166,42 @@ function formatDate(dateStr) {
   return `${months[parseInt(m, 10) - 1]} ${parseInt(d, 10)}, ${y}`;
 }
 
+function _trailCardHtml(trail) {
+  const miles = spineMiles(trailSegments(trail.id));
+  const pct = Math.min(100, (miles / trail.totalMiles) * 100);
+  const statsText = miles > 0
+    ? `${miles.toFixed(1)} of ${trail.totalMiles.toLocaleString()} mi &mdash; ${pct < 0.1 ? '<0.1' : pct.toFixed(1)}%`
+    : `0 of ${trail.totalMiles.toLocaleString()} mi`;
+  // A trail with no logo artwork shows a text mark instead of a broken image.
+  const art = trail.image
+    ? `<img src="/images/${trail.image}" alt="${trail.name} logo" loading="lazy">`
+    : `<span class="trail-card-mark" aria-hidden="true">${trail.mark ?? trail.name}</span>`;
+  return `
+    <button class="trail-card" data-trail-id="${trail.id}" type="button">
+      <div class="trail-card-img">${art}</div>
+      <div class="trail-card-body">
+        <div class="trail-card-name">${trail.name}</div>
+        <div class="trail-progress-bar">
+          <div class="trail-progress-fill" style="width:${pct}%"></div>
+        </div>
+        <div class="trail-stats">${statsText}</div>
+      </div>
+    </button>`;
+}
+
 function renderDashboard() {
-  const grid = document.getElementById('trail-grid');
-  grid.innerHTML = TRAILS.map(trail => {
-    const miles = spineMiles(_allSegments.filter(s => s.trail_id === trail.id));
-    const pct = Math.min(100, (miles / trail.totalMiles) * 100);
-    const statsText = miles > 0
-      ? `${miles.toFixed(1)} of ${trail.totalMiles.toLocaleString()} mi &mdash; ${pct < 0.1 ? '<0.1' : pct.toFixed(1)}%`
-      : `0 of ${trail.totalMiles.toLocaleString()} mi`;
+  const groups = document.getElementById('trail-groups');
+  groups.innerHTML = TRAIL_GROUPS.map(g => {
+    const trails = TRAILS.filter(t => trailCategory(t) === g.category);
+    if (trails.length === 0) return '';
     return `
-      <button class="trail-card" data-trail-id="${trail.id}" type="button">
-        <div class="trail-card-img">
-          <img src="/images/${trail.image}" alt="${trail.name} logo" loading="lazy">
-        </div>
-        <div class="trail-card-body">
-          <div class="trail-card-name">${trail.name}</div>
-          <div class="trail-progress-bar">
-            <div class="trail-progress-fill" style="width:${pct}%"></div>
-          </div>
-          <div class="trail-stats">${statsText}</div>
-        </div>
-      </button>`;
+      <section class="trail-group">
+        <h3 class="trail-group-heading">${g.heading}</h3>
+        <div class="trail-grid">${trails.map(_trailCardHtml).join('')}</div>
+      </section>`;
   }).join('');
 
-  grid.querySelectorAll('.trail-card').forEach(card => {
+  groups.querySelectorAll('.trail-card').forEach(card => {
     card.addEventListener('click', () => showTrail(card.dataset.trailId));
   });
 }
@@ -186,8 +225,11 @@ function renderTrailInfo(trail, segments) {
     miles > 0 ? `${miles.toFixed(1)} mi` : '—';
   document.getElementById('info-pct').textContent =
     pct > 0 ? (pct < 0.1 ? '<0.1%' : `${pct.toFixed(1)}%`) : '—';
+  // Count stored hikes, not drawn rows: one hike projected from another trail
+  // can land on several routes here and is still one session.
+  const sessions = new Set(segments.map(s => s.source_id ?? s.id)).size;
   document.getElementById('info-sessions').textContent =
-    segments.length > 0 ? segments.length : '—';
+    sessions > 0 ? sessions : '—';
 
   const dates = [...new Set(
     segments.filter(s => s.date_begun).map(s => s.date_begun)
@@ -203,9 +245,14 @@ function renderTrailInfo(trail, segments) {
 
 function initTrailSelector() {
   const list = document.getElementById('trail-selector-list');
-  list.innerHTML = TRAILS.map(t =>
-    `<button class="trail-selector-item" data-trail-id="${t.id}" type="button">${t.name}</button>`
-  ).join('');
+  list.innerHTML = TRAIL_GROUPS.map(g => {
+    const trails = TRAILS.filter(t => trailCategory(t) === g.category);
+    if (trails.length === 0) return '';
+    return `<div class="trail-selector-group">${g.heading}</div>`
+      + trails.map(t =>
+        `<button class="trail-selector-item" data-trail-id="${t.id}" type="button">${t.name}</button>`
+      ).join('');
+  }).join('');
 
   list.querySelectorAll('.trail-selector-item').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -243,8 +290,14 @@ async function showTrail(trailId) {
   document.getElementById('dashboard-view').classList.add('hidden');
   document.getElementById('map-view').classList.remove('hidden');
   document.getElementById('map-trail-name').textContent = trail.name;
+  // Not every trail numbers its miles northbound: the C&O counts towpath
+  // mileposts upstream from Georgetown.
+  document.getElementById('mile-note').textContent = trail.mileNote ?? DEFAULT_MILE_NOTE;
+  document.querySelectorAll('.form-endpoint-mile-label').forEach(el => {
+    el.textContent = trail.mileLabel ?? DEFAULT_MILE_LABEL;
+  });
 
-  const segments = _allSegments.filter(s => s.trail_id === trailId);
+  const segments = trailSegments(trailId);
   renderTrailInfo(trail, segments);
   await loadTrail(trail, segments);
   // Refit rather than only invalidating: the first fit inside loadTrail ran
@@ -446,7 +499,8 @@ async function saveSegment() {
     if (saved.length > 1) addSegmentJoiners(saved);
     exitSelectMode();
     closeSegmentDrawer();
-    renderTrailInfo(_currentTrail, _allSegments.filter(s => s.trail_id === _currentTrail.id));
+    renderTrailInfo(_currentTrail, trailSegments(_currentTrail.id));
+    renderDashboard();
   } catch (e) {
     const errEl = document.getElementById('drawer-error');
     errEl.textContent = 'Save failed. Please try again.';
@@ -550,7 +604,7 @@ function _previewAndContinue() {
     return;
   }
   if (startRaw === '' || endRaw === '') {
-    errEl.textContent = 'Please enter a northbound mile for both start and end.';
+    errEl.textContent = 'Please enter a mile for both start and end.';
     errEl.classList.remove('hidden');
     return;
   }
@@ -594,8 +648,9 @@ function initSegmentTracking() {
       removeSegmentLayer(layer);
       _allSegments = _allSegments.filter(s => s.id !== id);
       if (_currentTrail) {
-        renderTrailInfo(_currentTrail, _allSegments.filter(s => s.trail_id === _currentTrail.id));
+        renderTrailInfo(_currentTrail, trailSegments(_currentTrail.id));
       }
+      renderDashboard();
     } catch (e) {
       console.error('Delete failed:', e);
     }
@@ -640,15 +695,85 @@ function initSegmentTracking() {
   });
 }
 
+// ---------------------------------------------------------------- settings
+//
+// A small panel opened from the header, meant to grow into general User
+// Settings. Each option is a key in SETTINGS_DEFAULTS and one checkbox here;
+// all of them are saved together to profiles.settings.
+
+function _openSettings() {
+  document.getElementById('setting-share-miles').checked = !!_settings.share_overlapping_miles;
+  document.getElementById('settings-status').textContent = _settingsSaveable
+    ? ''
+    : 'Settings can’t be saved right now, so changes apply to this visit only.';
+  const panel = document.getElementById('settings-panel');
+  panel.classList.remove('hidden');
+  document.getElementById('settings-close-btn').focus();
+}
+
+function _closeSettings() {
+  document.getElementById('settings-panel').classList.add('hidden');
+}
+
+// Redraw everything that depends on which rows a trail shows.
+function _applySettings() {
+  renderDashboard();
+  if (_currentTrail) {
+    const segs = trailSegments(_currentTrail.id);
+    renderTrailInfo(_currentTrail, segs);
+    if (typeof redrawSegments === 'function') redrawSegments(segs);
+  }
+}
+
+async function _changeSetting(key, value) {
+  _settings = { ..._settings, [key]: value };
+  _applySettings();
+  const status = document.getElementById('settings-status');
+  if (!_settingsSaveable) return;
+  status.textContent = 'Saving…';
+  try {
+    await saveUserSettings(_currentUser.id, _settings);
+    status.textContent = 'Saved.';
+  } catch (e) {
+    console.error('Settings save failed:', e);
+    status.textContent = 'Couldn’t save. This change applies to this visit only.';
+  }
+}
+
+function initSettings() {
+  // Name the trails that actually overlap, from the data, so the explanation
+  // stays true as overlaps are added.
+  const names = id => (TRAILS.find(t => t.id === id) || {}).name ?? id;
+  const pairs = sharedTrailPairs().map(([a, b]) => `${names(a)} and ${names(b)}`);
+  document.getElementById('setting-share-miles-pairs').textContent = pairs.length
+    ? `Currently: ${pairs.join('; ')}.`
+    : 'No trails overlap yet.';
+
+  document.getElementById('settings-btn').addEventListener('click', _openSettings);
+  document.getElementById('settings-close-btn').addEventListener('click', _closeSettings);
+  document.getElementById('settings-panel').addEventListener('click', e => {
+    if (e.target.id === 'settings-panel') _closeSettings();   // backdrop
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') _closeSettings();
+  });
+  document.getElementById('setting-share-miles').addEventListener('change', e => {
+    _changeSetting('share_overlapping_miles', e.target.checked);
+  });
+}
+
 async function initApp(user) {
   _currentUser = user;
-  try {
-    _allSegments = await getAllSegments(user.id);
-  } catch (e) {
-    console.error('Failed to load segments:', e);
-    _allSegments = [];
-  }
+  const [segments, settings] = await Promise.all([
+    getAllSegments(user.id).catch(e => { console.error('Failed to load segments:', e); return []; }),
+    getUserSettings(user.id),
+    loadSharedMiles(),
+  ]);
+  _allSegments = segments;
+  _settingsSaveable = settings !== null;
+  _settings = { ...SETTINGS_DEFAULTS, ...(settings ?? {}) };
   renderDashboard();
   initTrailSelector();
   initSegmentTracking();
+  initSettings();
 }

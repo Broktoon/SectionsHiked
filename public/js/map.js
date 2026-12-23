@@ -513,9 +513,14 @@ function _addSegmentLine(seg) {
   // This is geometrically identical to the red trail — just recolored green.
   const path = _segmentPath(seg);
 
-  const line = L.polyline(path, {
-    color: '#2ecc71', weight: 5, opacity: 0.85, smoothFactor: 0,
-  }).addTo(_map);
+  // A hike logged on another trail that shares this ground (shared-miles.js)
+  // draws dashed, so it reads as counted here but not entered here. It has no
+  // delete button: the hike lives on its own trail, and deleting it there
+  // removes it from both.
+  const line = L.polyline(path, seg.projected
+    ? { color: '#2ecc71', weight: 5, opacity: 0.75, smoothFactor: 0, dashArray: '8 6' }
+    : { color: '#2ecc71', weight: 5, opacity: 0.85, smoothFactor: 0 }
+  ).addTo(_map);
 
   const parts = [];
   if (seg.start_mile != null && seg.end_mile != null) {
@@ -526,7 +531,12 @@ function _addSegmentLine(seg) {
   }
   if (seg.states)     parts.push(seg.states);
   if (seg.date_begun) parts.push(seg.date_begun);
-  parts.push(`<button class="popup-delete-btn" data-segid="${seg.id}">Delete segment</button>`);
+  if (seg.projected) {
+    const from = (typeof TRAILS !== 'undefined' && TRAILS.find(t => t.id === seg.source_trail_id)) || null;
+    parts.push(`<em>Logged on ${from ? from.name : seg.source_trail_id}</em>`);
+  } else {
+    parts.push(`<button class="popup-delete-btn" data-segid="${seg.id}">Delete segment</button>`);
+  }
   line.bindPopup(parts.join('<br>'));
 
   line.on('popupopen', () => {
@@ -547,6 +557,17 @@ function _addSegmentLine(seg) {
 // Called from app.js after a segment is saved.
 function addSegmentToMap(seg) {
   _addSegmentLine(seg);
+}
+
+// Replace every drawn hike on the loaded trail, leaving the trail itself and
+// the view alone. Called from app.js when a setting changes which rows the
+// trail shows.
+function redrawSegments(segments) {
+  if (!_map) return;
+  _segmentLayers.forEach(l => _map.removeLayer(l));
+  _segmentLayers = [];
+  for (const seg of segments) _addSegmentLine(seg);
+  _addGroupJoiners(segments);
 }
 
 // Called from app.js once, after a multi-leg save, so the junction links

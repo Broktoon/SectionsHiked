@@ -59,7 +59,8 @@ public/                          ← everything served to users
     auth.js                      ← Supabase auth (sign in, sign up, sign out)
     db.js                        ← all Supabase database calls (isolated here)
     map.js                       ← Leaflet map setup and trail rendering
-    trails.js                    ← trail metadata (slugs, names, colors)
+    shared-miles.js              ← projects hikes onto trails sharing their ground
+    trails.js                    ← trail metadata (slugs, names, colors, category)
   trails/
     appalachian-trail/data/
       trail.geojson              ← trail geometry for Leaflet rendering
@@ -94,6 +95,12 @@ public/                          ← everything served to users
       points.json
       pnt_meta.json              ← 5 regions; sections[] is empty by design
     potomac-heritage-trail/data/
+    co-canal-towpath/data/       ← "Other Trails" (not an NST); no TrailTemps copy
+      trail.geojson
+      points.json                ← 0.01mi spacing, mile = NPS towpath milepost
+      coc_meta.json
+    shared-miles.json            ← trails that share ground; read by js/shared-miles.js
+  images/co-canal-towpath/       ← C&O logo set: logo.svg (card), PNGs, icon sizes
 
 supabase/                        ← never served; database config and migrations
   config.toml
@@ -118,8 +125,9 @@ All tables have RLS enabled. Users can only read/write their own rows.
 profiles (
   id          uuid references auth.users primary key,
   username    text unique not null,
-  created_at  timestamptz default now()
-)
+  created_at  timestamptz default now(),
+  settings    jsonb not null default '{}'  -- user settings; app supplies defaults
+)                                          -- (migration 20261213000000)
 
 hike_segments (
   id              uuid primary key default gen_random_uuid(),
@@ -734,6 +742,75 @@ pass the same tests, plus: every point sits within **59 ft perpendicular** of
 the drawn line (that is the 20m GeoJSON thinning), and the nearest-vertex index
 into `_trailCoords` is **strictly monotonic in mile**, so slicing between any
 two miles yields the right span.
+
+### Other Trails: the C&O Canal Towpath
+
+Trails that are not National Scenic Trails carry `category: 'other'` in
+`trails.js`; the dashboard and trail selector group by it, and anything about
+"all National Scenic Trails" (a future badge) must filter on it. The C&O
+(`co-canal-towpath`, confirmed 2026-12-22) is the first. It exists only here —
+**there is no TrailTemps counterpart.**
+
+Built by `scripts/build-coc-data.js` straight to the canonical 7-field schema.
+**184.53mi**, 18,454 points at **0.01mi** (the source has a vertex every ~95ft,
+so finer would add nothing), one region, no sections, one spine, no
+alternates. `ELEVATION = 'none'`.
+
+- **Geometry:** NPS NCR `NCA_Trails_(Public_View)` layer 0, `UNITCODE 'CHOH'`,
+  `TRLNAME` beginning "Towpath" — one feature per milepost interval.
+- **Mile axis = the NPS mileposts.** The 185 posts from
+  `POHE_Potomac_Heritage_Trail_Mile_Markers_View` (cross-checked against
+  `NCR_POI_Mile_Markers` layer 1, agreeing within 80ft) are projected onto the
+  line and the axis is piecewise linear between them, so a logged "mile 41 to
+  55" is exactly that. Single post intervals measure 0.70–1.36mi of geometry,
+  but cumulative drift from measured distance never exceeds 0.34mi. Past post
+  184 the axis runs at measured distance to Cumberland.
+- **Joins, by OBJECTID.** The towpath layer alone is six disconnected pieces;
+  each gap is a structure NPS names differently: Widewater Waste Weir Bridge
+  (4387), Catoctin Aqueduct (4421), Fifteen Mile Creek Aqueduct (4464), and a
+  footbridge at post 5–6 that NPS mislabels "Guard Lock 5 Footbridge (106.81)"
+  (4498). All meet the towpath within 0.2ft.
+- **Georgetown.** The line crosses the canal on the 34th St NW Trail Bridge
+  (3509) to the north-bank piece NPS tags as PHT (6277). The bridge lands beside
+  6277's interior, so it is attached there (`attachFt`) — joining via the
+  Francis Scott Key Park Path instead put a 76ft out-and-back on the axis. The
+  south-bank piece (8742/8820/6281) dead-ends at Potomac St and is left off.
+- **Mile 0 is the east end of NPS's drawn towpath** (near 29th St, where the
+  canal meets Rock Creek), not the Mile 0 post at the tide lock ~0.29mi south,
+  which NPS draws no towpath to. Chosen by the user 2026-12-22
+  (`MILE0_AT_LINE_START`). Post 0 is pinned to the line end rather than
+  projected — a projection lands ~140ft west and would trim the end off — so
+  **the first post interval covers only ~0.65mi of ground**; every later post
+  is exact. Set aside: borrowing Rock Creek Park's Bike Trail #6 (OID 6234)
+  toward the post (reaches within 386ft, but puts non-towpath tread on the
+  axis), and numbering the line end ~0.26 (honest, but nobody could log from
+  Mile 0). The NPS Georgetown lock rehabilitation (Locks 1–5, 34th St to Rock
+  Creek Pkwy) is unrelated: the drawn towpath is present through it.
+
+### Shared miles — one hike, counted on every trail sharing its ground
+
+User setting `share_overlapping_miles` (default **off**), stored in
+`profiles.settings` and changed from the header's Settings panel. With it on, a
+hike logged on one trail also shows (dashed, no delete button) and counts on
+any trail sharing that ground.
+
+**Hikes are stored once.** `js/shared-miles.js` projects them at read time
+from `public/trails/shared-miles.json`: per overlap, runs of
+`[a_mile, b_mile, lat, lon]` every 0.1mi of trail `a`, one run per route pair.
+A hike is clipped to each run it touches, so a towpath hike through Georgetown
+lands on three PHT routes. Projected rows union with the trail's own spans, so
+ground logged on both trails is not counted twice. Projection is one step
+deep. Nothing in it is trail-specific; a new overlap is a new entry, written
+by the build of trail `a`.
+
+Today the only overlap is C&O ↔ PHT: towpath 1.6–184.4 is PHT spine (PHT mile
+≈ 324.2 − towpath mile, within 0.5mi), 0–1.5 is PHT `side-73` and `alt-1`;
+184.2 towpath miles in all. The two lines sit a median 2ft apart (99th
+percentile 20ft); samples over 150ft apart are not shared.
+
+**The table goes stale when the PHT is rebuilt** — it is derived from PHT's
+`points.json`. `build-pht-data.js` prints a warning when the recorded
+`b_source` no longer matches; re-run `build-coc-data.js` then.
 
 Trail geometry for the trails not yet rebuilt was copied from the TrailTemps project. If higher-resolution data or corrections are needed, refer to the original TrailTemps data sources (see TrailTemps CLAUDE.md for source URLs and build scripts).
 

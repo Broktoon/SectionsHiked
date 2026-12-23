@@ -44,6 +44,29 @@ async function addSegments(segs) {
   return data ?? [];
 }
 
+// User settings live as one JSON object on the user's profile row. Returns
+// null rather than throwing when they cannot be read (the column does not
+// exist until migration 20261213000000 is applied), so the app falls back to
+// its defaults instead of failing to start.
+async function getUserSettings(userId) {
+  const { data, error } = await sb.from('profiles')
+    .select('settings')
+    .eq('id', userId)
+    .single();
+  if (error) {
+    console.warn('User settings unavailable:', error.message);
+    return null;
+  }
+  return data?.settings ?? {};
+}
+
+async function saveUserSettings(userId, settings) {
+  const { error } = await sb.from('profiles')
+    .update({ settings })
+    .eq('id', userId);
+  if (error) throw error;
+}
+
 async function deleteSegment(id) {
   const { error } = await sb.from('hike_segments')
     .delete()

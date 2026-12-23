@@ -3,6 +3,12 @@
 // geojsonFile: null  → no GeoJSON available for this trail
 // geojsonFile: omitted → defaults to 'trail.geojson' in map.js
 // geojsonFile: string → use that filename
+// category:    'nst' (default) or 'other'. The dashboard and trail selector
+//              group by it, and anything about "all National Scenic Trails"
+//              (a future badge, say) must filter on it.
+// image: null → the card shows `mark` as text instead of a logo.
+// mileNote / mileLabel → override the NOBO wording for trails whose miles
+//              are not northbound.
 
 const TRAILS = [
   {
@@ -121,5 +127,25 @@ const TRAILS = [
     // VA stays listed: no spine mile is in Virginia, but ~190mi of side routes are.
     states: ['PA','MD','DC','VA'],
     termini: ['Laurel Ridge, PA', 'Point Lookout, MD'],
+  },
+
+  // ── Other Trails ───────────────────────────────────────────────────────────
+  {
+    id: 'co-canal-towpath',
+    category: 'other',
+    metaFile: 'coc_meta.json',
+    name: 'C&O Canal Towpath',
+    color: '#4a7c59',
+    // The axis is the NPS towpath mileposts (scripts/build-coc-data.js); past
+    // post 184 it runs at measured distance to the Cumberland terminus. NPS
+    // publishes 184.5.
+    totalMiles: 184.53,
+    // The full icon set (favicon sizes, 180 apple-touch, 192/512, PNG logos)
+    // sits alongside it in /images/co-canal-towpath/.
+    image: 'co-canal-towpath/logo.svg',
+    states: ['DC','MD'],
+    termini: ['Georgetown, DC', 'Cumberland, MD'],
+    mileLabel: 'Towpath mile',
+    mileNote: 'Miles are the C&O towpath mileposts, counted upstream from Mile 0 in Georgetown to Cumberland — the same numbers on the posts and in NPS listings.',
   },
 ];

@@ -22,6 +22,7 @@
         <div class="logo">SectionsHiked</div>
         <nav class="app-nav">
           <span id="username-label" class="username-label"></span>
+          <button id="settings-btn" class="btn btn-outline btn-sm" type="button">Settings</button>
           <button id="signout-btn" class="btn btn-outline btn-sm" type="button">Sign Out</button>
         </nav>
       </div>
@@ -31,7 +32,7 @@
     <div id="dashboard-view">
       <div class="container">
         <h2 class="dashboard-heading">Your Trails</h2>
-        <div id="trail-grid" class="trail-grid"></div>
+        <div id="trail-groups"></div>
       </div>
     </div>
 
@@ -59,7 +60,7 @@
       <!-- Instructions — always visible above map and stats -->
       <div class="track-instructions">
         <div class="container">
-          <p>Track segments you've hiked using <strong>Map mode</strong> (tap two points on the trail) or <strong>Form mode</strong> (enter start and end northbound mile markers). Miles are northbound (NOBO) — the same numbers on trail signs and in guidebooks like the AWOL.</p>
+          <p>Track segments you've hiked using <strong>Map mode</strong> (tap two points on the trail) or <strong>Form mode</strong> (enter start and end mile markers). <span id="mile-note">Miles are northbound (NOBO) — the same numbers on trail signs and in guidebooks like the AWOL.</span></p>
         </div>
       </div>
 
@@ -181,6 +182,7 @@
   <script src="/js/db.js"></script>
   <script src="/js/trails.js"></script>
   <script src="/js/hydrate-points.js"></script>
+  <script src="/js/shared-miles.js"></script>
   <script src="/js/map.js"></script>
   <script src="/js/app.js"></script>
   <script>
@@ -271,6 +273,31 @@
         <button type="submit" class="btn btn-primary" id="drawer-save-btn">Save</button>
       </div>
     </form>
+  </div>
+
+  <!-- Settings. One panel for every user setting; each option is a key in
+       SETTINGS_DEFAULTS (app.js) and a row here. Clicking the backdrop or
+       pressing Escape closes it; changes save as they are made. -->
+  <div id="settings-panel" class="settings-panel hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="settings-card">
+      <div class="settings-header">
+        <h2 id="settings-title">Settings</h2>
+        <button type="button" class="settings-close" id="settings-close-btn" aria-label="Close settings">&#10005;</button>
+      </div>
+
+      <label class="settings-option" for="setting-share-miles">
+        <input type="checkbox" id="setting-share-miles">
+        <span class="settings-option-text">
+          <span class="settings-option-title">Count miles on overlapping trails</span>
+          <span class="settings-option-hint">Where two trails share the same ground, a hike logged on one
+            also counts toward the other, and shows on its map as a dashed line. Your hikes are still
+            stored once; turning this off just hides the shared miles again.
+            <span id="setting-share-miles-pairs"></span></span>
+        </span>
+      </label>
+
+      <div class="settings-status" id="settings-status" role="status"></div>
+    </div>
   </div>
 
 </body>
