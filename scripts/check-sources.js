@@ -4,6 +4,9 @@
 // Usage:
 //   node scripts/check-sources.js            compare live sources with the baseline, print a report
 //   node scripts/check-sources.js --update   same, then overwrite the baseline with what it saw
+//   node scripts/check-sources.js --add-new  same, then add ONLY sources missing from the baseline,
+//                                            leaving every existing entry (and any change it
+//                                            reports) as it was
 //
 // Report-only. It downloads no geometry and touches no trail data. For each
 // upstream layer a build script reads, it records cheap fingerprints:
@@ -82,6 +85,16 @@ const LAYERS = [
     url: NPS + '/POHE_Trail_Centerline_FTDS_view/FeatureServer/0' },
   { trail: 'PNT', key: 'pnt-centerline',  use: 'build-pnt-data.js (geometry)',
     url: USFS + '/Pacific_Northwest_National_Scenic_Trail/FeatureServer/0' },
+  // The C&O's sources are shared regional layers, so each is FILTERED to the
+  // features the build reads (see probeLayer for what `where` changes).
+  // CHOH covers the towpath and every one of its joins.
+  { trail: 'C&O', key: 'coc-towpath',     use: 'build-coc-data.js (geometry, joins)',
+    url: NPS + '/NCA_Trails_(Public_View)/FeatureServer/0', where: "UNITCODE='CHOH'" },
+  { trail: 'C&O', key: 'coc-mileposts',   use: 'build-coc-data.js (mile axis)',
+    url: NPS + '/POHE_Potomac_Heritage_Trail_Mile_Markers_View/FeatureServer/0',
+    where: "TrailName='C&O Canal Towpath'" },
+  { trail: 'C&O', key: 'coc-ncr-mileposts', use: 'build-coc-data.js (milepost cross-check)',
+    url: NPS + '/NCR_POI_Mile_Markers/FeatureServer/1', where: "UNITCODE='CHOH'" },
 ];
 
 // The CDT's unofficial alternates come from OSM relations; Spotted Bear also
@@ -130,15 +143,21 @@ async function getJson(url, attempt = 1) {
   }
 }
 
+// `L.where` narrows a shared layer to the features one build reads: count and
+// length then cover only those. lastEdit is recorded as null for a filtered
+// layer, because it is a date for the WHOLE layer - on the NPS regional trails
+// layer any edit to any park in the region would move it, and it would report
+// the C&O as changed every week.
 async function probeLayer(L) {
+  const where = encodeURIComponent(L.where || '1=1');
   const meta = await getJson(L.url + '?f=json');
   const ei = meta.editingInfo || {};
   const fields = (meta.fields || []).map(f => f.name).sort();
-  const cnt = await getJson(L.url + '/query?where=1%3D1&returnCountOnly=true&f=json');
+  const cnt = await getJson(L.url + '/query?where=' + where + '&returnCountOnly=true&f=json');
   const out = {
     name: meta.name || null,
     count: typeof cnt.count === 'number' ? cnt.count : null,
-    lastEdit: ei.dataLastEditDate || ei.lastEditDate || null,
+    lastEdit: L.where ? null : (ei.dataLastEditDate || ei.lastEditDate || null),
     fields,
     length: null,
   };
@@ -147,7 +166,7 @@ async function probeLayer(L) {
     try {
       const stats = encodeURIComponent(JSON.stringify([
         { statisticType: 'sum', onStatisticField: lenField, outStatisticFieldName: 'total_len' }]));
-      const s = await getJson(L.url + '/query?where=1%3D1&outStatistics=' + stats + '&f=json');
+      const s = await getJson(L.url + '/query?where=' + where + '&outStatistics=' + stats + '&f=json');
       const a = s.features && s.features[0] && s.features[0].attributes;
       const v = a && (a.total_len ?? a.TOTAL_LEN);
       // 9 significant digits: some layers measure in degrees, where a whole
@@ -255,6 +274,7 @@ async function preflight() {
 
 async function main() {
   const update = process.argv.includes('--update');
+  const addNew = process.argv.includes('--add-new');
   const pf = await preflight();
   if (pf.down.length > pf.hosts.length / 2) {
     console.log('# Trail source check, ' + new Date().toISOString().slice(0, 10) + '\n\n'
@@ -347,6 +367,16 @@ async function main() {
     const out = { taken: new Date().toISOString(), sources: now };
     fs.writeFileSync(BASELINE, JSON.stringify(out, null, 2) + '\n');
     console.log('Baseline written: ' + Object.keys(now).length + ' sources.');
+  } else if (addNew && fresh.length) {
+    // Record ONLY sources the baseline has never seen. Every existing entry,
+    // and the baseline's own date, stay exactly as they were, so a change
+    // still waiting to be looked at keeps being reported.
+    const sources = { ...old };
+    for (const job of fresh) sources[job.src.key] = now[job.src.key];
+    fs.writeFileSync(BASELINE, JSON.stringify({ taken: baseline ? baseline.taken : new Date().toISOString(),
+      sources }, null, 2) + '\n');
+    console.log('Baseline: added ' + fresh.length + ' new sources (' + fresh.map(j => j.src.key).join(', ')
+      + '); existing entries untouched.');
   }
   // Exit 0 for both "changed" and "unchanged": a change is news, not an error.
   process.exitCode = failed.length > total / 2 ? 2 : 0;

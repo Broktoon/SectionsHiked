@@ -81,3 +81,9 @@ scripts/cache/pht_nps*.json
 # ^ includes dated snapshots such as pht_nps_2026-10-16.json, the source the
 #   October build was validated against, kept locally for comparison.
 scripts/cache/census_states_pht.geojson
+
+# C&O build: the Census state polygons (4.6MB) come from a stable public
+# endpoint and scripts/build-coc-data.js refetches them if missing. The four
+# small NPS inputs (towpath, joins, both milepost layers, ~480KB) ARE
+# committed, so the build reproduces what it was validated against.
+scripts/cache/census_states_coc.geojson

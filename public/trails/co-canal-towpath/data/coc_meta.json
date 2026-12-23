@@ -1,0 +1,75 @@
+{
+  "trail": {
+    "name": "Chesapeake and Ohio Canal Towpath",
+    "spine_miles": 184.53,
+    "official_miles": 184.5,
+    "measured_miles": 184.31,
+    "point_spacing_miles": 0.01,
+    "map_center": [
+      39.35,
+      -77.75
+    ],
+    "map_zoom": 8,
+    "termini": {
+      "east": "Georgetown, DC (mile 0)",
+      "west": "Cumberland, MD (mile 184.53)"
+    },
+    "source": "NPS NCR Trails (Public View) layer 0, UNITCODE CHOH, TRLNAME Towpath*; mile axis from POHE Potomac Heritage Trail Mile Markers (C&O Canal Towpath)",
+    "built": "2026-12-22",
+    "schema": "canonical-7"
+  },
+  "regions": [
+    {
+      "id": "co-canal",
+      "name": "C&O Canal Towpath",
+      "state": "DC/MD",
+      "on_spine": true,
+      "mile_start": 0,
+      "mile_end": 184.53,
+      "miles": 184.53,
+      "sections": 0,
+      "route_id": "main"
+    }
+  ],
+  "sections": [],
+  "routes": [
+    {
+      "id": "main",
+      "name": "Towpath",
+      "legacy_route_id": "main",
+      "kind": "spine",
+      "alt_of": null,
+      "region_id": null,
+      "miles": 184.53,
+      "junction_mile": null,
+      "junction_sec_mile": null,
+      "hikeable": true,
+      "sec_mile_from": "region",
+      "region_from": "ranges"
+    }
+  ],
+  "hydrate": {
+    "id": {
+      "prefix": "coc",
+      "token_by": "route",
+      "from": "mile",
+      "scale": 100,
+      "width": 5
+    },
+    "sec_mile_from": "region",
+    "sec_mile_decimals": 2,
+    "region_from": "ranges",
+    "emit": {
+      "route_kind": true,
+      "alt_of": false,
+      "junction_mile": false,
+      "junction_sec_mile": false
+    }
+  },
+  "notes": {
+    "schema": "points.json carries lat, lon, mile, route_id, route_type and state. Everything else is rebuilt at load by js/hydrate-points.js.",
+    "mile_axis": "mile is the towpath milepost: piecewise linear between the 185 NPS posts projected onto the line, measured distance past post 184. sec_mile equals mile because one region spans the whole towpath.",
+    "sections": "None. Nothing official subdivides the towpath for hikers.",
+    "mile_0": "Mile 0 is the east end of NPS's drawn towpath, near 29th St where the canal meets Rock Creek - not the Mile 0 post at the tide lock, ~0.29mi south, which NPS draws no towpath to. So the first post interval (0-1) covers only ~0.65mi of ground; every later post is exact."
+  }
+}
