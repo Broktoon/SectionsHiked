@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * build-coc-data.js  -  2026-12-13, Mile 0 settled 2026-12-22
+ * build-coc-data.js  -  2026-12-13, Mile 0 settled 2026-12-26
  *
  * Builds the C&O Canal Towpath data files - the first "Other Trails" entry,
  * which is not a National Scenic Trail and has no TrailTemps counterpart.
@@ -108,29 +108,31 @@ const OFFICIAL_MILES = 184.5;  // NPS's published towpath length, reported again
 // left off.
 //
 // `between`, where given, keeps only the stretch of a feature between two
-// coordinates (a coordinate, or 'post0'). Unused since the Mile 0 decision
-// below, but kept for the next borrowed stretch.
+// coordinates (a coordinate, or 'post0'). Bike Trail #6 uses it - see Mile 0.
 const JOINS = [
   { oid: 4387, name: 'Widewater Waste Weir Bridge' },
   { oid: 4421, name: 'Catoctin Aqueduct' },
   { oid: 4464, name: 'Fifteen Mile Creek Aqueduct' },
   { oid: 4498, name: 'footbridge at post 5-6 (NPS names it Guard Lock 5 Footbridge)' },
   { oid: 3509, name: '34th St NW Trail Bridge', attachFt: 30 },
+  { oid: 6234, name: 'Rock Creek Bike Trail #6, towpath end to Mile 0',
+    between: [[-77.05671, 38.90404], 'post0'] },
 ];
 
-// MILE 0 IS THE EAST END OF NPS's TOWPATH LINE, near 29th St where the canal
-// meets Rock Creek - chosen by the user 2026-12-22. The Mile 0 post itself is
-// at the tide lock, ~0.29mi south down Rock Creek, and NPS draws no towpath
-// between them. Two alternatives were set aside:
-//   - Borrowing Rock Creek Park's Bike Trail #6 (OID 6234) toward the post:
-//     reaches within 386 ft of it, but puts non-towpath tread on the axis.
-//   - Numbering the line end ~0.26 so the posts stay exact: honest, but then
-//     nobody can log from Mile 0.
-// The cost of this choice: post 0 is pinned to the line end rather than
-// projected (a projection lands ~140 ft west along the line and would trim
-// the end off), so the first post interval, 0 to 1, spans only ~0.64mi of
-// ground. From post 1 onward the axis is unaffected.
-const MILE0_AT_LINE_START = true;
+// MILE 0 IS AS CLOSE TO THE TIDE-LOCK POST AS DRAWN TREAD REACHES - chosen by
+// the user 2026-12-26 (Option A), reversing a 2026-12-22 choice. NPS draws no
+// towpath for the last ~0.29mi from 29th St down Rock Creek to the Mile 0 post,
+// so the line borrows ~0.23mi of Rock Creek Park's Bike Trail #6 (OID 6234),
+// trimmed to the stretch between the towpath end and its nearest approach to
+// the post. It stops 386 ft short of the post, and post 0 projects onto that
+// end. Cost: ~0.23mi of non-towpath tread is on the axis, and the first post
+// interval (0 to 1) measures ~0.87mi of ground against the posts' 1.0.
+// Set aside: starting at the towpath line's own end (pinned there as mile 0,
+// or numbered ~0.26), and a straight line across the last 386 ft.
+//
+// MILE0_AT_LINE_START pins post 0 to the line start instead of projecting it;
+// it was Option B's mechanism and stays off under Option A.
+const MILE0_AT_LINE_START = false;
 const JOINS_CACHE = path.join(CACHE, 'coc_nps_joins.json');
 
 const STATES = [
@@ -591,10 +593,10 @@ async function main() {
         + 'posts projected onto the line, measured distance past post 184. sec_mile '
         + 'equals mile because one region spans the whole towpath.',
       sections: 'None. Nothing official subdivides the towpath for hikers.',
-      mile_0: 'Mile 0 is the east end of NPS\'s drawn towpath, near 29th St where the '
-        + 'canal meets Rock Creek - not the Mile 0 post at the tide lock, ~0.29mi south, '
-        + 'which NPS draws no towpath to. So the first post interval (0-1) covers only '
-        + '~0.65mi of ground; every later post is exact.',
+      mile_0: 'NPS draws no towpath for the last ~0.29mi to the Mile 0 post at the Rock '
+        + 'Creek tide lock, so the line borrows ~0.23mi of Rock Creek Park Bike Trail #6 '
+        + 'toward it and starts 386 ft short of the post. The first post interval (0-1) '
+        + 'covers ~0.87mi of ground; every later post is exact.',
     },
   };
 

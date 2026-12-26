@@ -775,16 +775,17 @@ alternates. `ELEVATION = 'none'`.
   6277's interior, so it is attached there (`attachFt`) — joining via the
   Francis Scott Key Park Path instead put a 76ft out-and-back on the axis. The
   south-bank piece (8742/8820/6281) dead-ends at Potomac St and is left off.
-- **Mile 0 is the east end of NPS's drawn towpath** (near 29th St, where the
-  canal meets Rock Creek), not the Mile 0 post at the tide lock ~0.29mi south,
-  which NPS draws no towpath to. Chosen by the user 2026-12-22
-  (`MILE0_AT_LINE_START`). Post 0 is pinned to the line end rather than
-  projected — a projection lands ~140ft west and would trim the end off — so
-  **the first post interval covers only ~0.65mi of ground**; every later post
-  is exact. Set aside: borrowing Rock Creek Park's Bike Trail #6 (OID 6234)
-  toward the post (reaches within 386ft, but puts non-towpath tread on the
-  axis), and numbering the line end ~0.26 (honest, but nobody could log from
-  Mile 0). The NPS Georgetown lock rehabilitation (Locks 1–5, 34th St to Rock
+- **Mile 0 borrows Rock Creek Park's Bike Trail #6 (OID 6234)** toward the
+  Mile 0 post at the tide lock, because NPS draws no towpath for the last
+  ~0.29mi from 29th St down Rock Creek. The borrowed ~0.23mi is trimmed
+  (`between`) to the stretch from the towpath end to the path's nearest
+  approach to the post, **386ft short of it**; post 0 projects onto that end.
+  Cost: non-towpath tread on the axis, and **the first post interval covers
+  ~0.87mi of ground**; every later post is exact. Chosen by the user
+  2026-12-26 (Option A), reversing a 2026-12-22 choice to start at the towpath
+  line's own end (`MILE0_AT_LINE_START`, now `false`; it left the first
+  interval at ~0.65mi). Also set aside: numbering the line end ~0.26, and a
+  straight line across the last 386ft. The NPS Georgetown lock rehabilitation (Locks 1–5, 34th St to Rock
   Creek Pkwy) is unrelated: the drawn towpath is present through it.
 
 ### Shared miles — one hike, counted on every trail sharing its ground
@@ -804,8 +805,8 @@ deep. Nothing in it is trail-specific; a new overlap is a new entry, written
 by the build of trail `a`.
 
 Today the only overlap is C&O ↔ PHT: towpath 1.6–184.4 is PHT spine (PHT mile
-≈ 324.2 − towpath mile, within 0.5mi), 0–1.5 is PHT `side-73` and `alt-1`;
-184.2 towpath miles in all. The two lines sit a median 2ft apart (99th
+≈ 324.2 − towpath mile, within 0.5mi), 0–1.5 is PHT `alt-1` and `side-73`;
+183.9 towpath miles in all. The two lines sit a median 2ft apart (99th
 percentile 20ft); samples over 150ft apart are not shared.
 
 **The table goes stale when the PHT is rebuilt** — it is derived from PHT's
