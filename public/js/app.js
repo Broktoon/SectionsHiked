@@ -642,13 +642,23 @@ function initSegmentTracking() {
     openSegmentDrawer(start, end, states);
   };
 
-  onSegmentDelete = async function(id, layer) {
+  onSegmentDelete = async function(id, layer, seg) {
+    if (seg && seg.projected) {
+      const from = TRAILS.find(t => t.id === seg.source_trail_id);
+      const name = from ? from.name : seg.source_trail_id;
+      if (!confirm(`This hike was logged on the ${name}. Deleting it removes it from both trails.`)) return;
+    }
     try {
       await deleteSegment(id);
-      removeSegmentLayer(layer);
       _allSegments = _allSegments.filter(s => s.id !== id);
       if (_currentTrail) {
-        renderTrailInfo(_currentTrail, trailSegments(_currentTrail.id));
+        const segs = trailSegments(_currentTrail.id);
+        // Redraw rather than drop one layer: a shared hike can show here as
+        // several rows (one per route it crosses), all from the one deleted.
+        redrawSegments(segs);
+        renderTrailInfo(_currentTrail, segs);
+      } else {
+        removeSegmentLayer(layer);
       }
       renderDashboard();
     } catch (e) {

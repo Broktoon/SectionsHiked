@@ -792,8 +792,11 @@ alternates. `ELEVATION = 'none'`.
 
 User setting `share_overlapping_miles` (default **off**), stored in
 `profiles.settings` and changed from the header's Settings panel. With it on, a
-hike logged on one trail also shows (dashed, no delete button) and counts on
-any trail sharing that ground.
+hike logged on one trail also shows and counts on any trail sharing that
+ground. **It draws exactly like a hike logged there** (solid green — the user
+rejected dashes 2026-12-26, which also read as roadwalk); only its popup adds
+"Logged on {trail}". Its Delete button deletes the stored hike, so it goes
+from every trail, after a confirm that says so.
 
 **Hikes are stored once.** `js/shared-miles.js` projects them at read time
 from `public/trails/shared-miles.json`: per overlap, runs of

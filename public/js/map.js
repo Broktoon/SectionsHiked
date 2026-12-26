@@ -514,13 +514,10 @@ function _addSegmentLine(seg) {
   const path = _segmentPath(seg);
 
   // A hike logged on another trail that shares this ground (shared-miles.js)
-  // draws dashed, so it reads as counted here but not entered here. It has no
-  // delete button: the hike lives on its own trail, and deleting it there
-  // removes it from both.
-  const line = L.polyline(path, seg.projected
-    ? { color: '#2ecc71', weight: 5, opacity: 0.75, smoothFactor: 0, dashArray: '8 6' }
-    : { color: '#2ecc71', weight: 5, opacity: 0.85, smoothFactor: 0 }
-  ).addTo(_map);
+  // draws exactly like one logged here: it counts the same, so it looks the
+  // same (user decision 2026-12-26; dashes were read as roadwalk). Only the
+  // popup tells them apart, naming the trail it was logged on.
+  const line = L.polyline(path, { color: '#2ecc71', weight: 5, opacity: 0.85, smoothFactor: 0 }).addTo(_map);
 
   const parts = [];
   if (seg.start_mile != null && seg.end_mile != null) {
@@ -534,16 +531,17 @@ function _addSegmentLine(seg) {
   if (seg.projected) {
     const from = (typeof TRAILS !== 'undefined' && TRAILS.find(t => t.id === seg.source_trail_id)) || null;
     parts.push(`<em>Logged on ${from ? from.name : seg.source_trail_id}</em>`);
-  } else {
-    parts.push(`<button class="popup-delete-btn" data-segid="${seg.id}">Delete segment</button>`);
   }
+  parts.push(`<button class="popup-delete-btn" data-segid="${seg.id}">Delete segment</button>`);
   line.bindPopup(parts.join('<br>'));
 
   line.on('popupopen', () => {
     const btn = document.querySelector(`.popup-delete-btn[data-segid="${seg.id}"]`);
     if (btn) btn.addEventListener('click', () => {
       line.closePopup();
-      if (onSegmentDelete) onSegmentDelete(seg.id, line);
+      // A shared row deletes the stored hike it was projected from, which
+      // removes it from every trail it shows on.
+      if (onSegmentDelete) onSegmentDelete(seg.projected ? seg.source_id : seg.id, line, seg);
     }, { once: true });
   });
 
