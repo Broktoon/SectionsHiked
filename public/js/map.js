@@ -31,7 +31,12 @@ let onSegmentDelete = null;
 
 function initMap() {
   if (_map) return;
-  _map = L.map('map').setView([39.5, -98.35], 4);
+  // zoomSnap 0.1: with Leaflet's default of whole zoom levels, fitBounds can
+  // only pick the deepest WHOLE level at which the trail fits, which leaves a
+  // trail filling as little as half the map (C&O and Ice Age measured 46-47%).
+  // At 0.1 every trail fills 85-96% of the map in its tighter direction. The
+  // +/- buttons and the wheel still step by one whole level (zoomDelta).
+  _map = L.map('map', { zoomSnap: 0.1, zoomDelta: 1 }).setView([39.5, -98.35], 4);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 18,
@@ -292,8 +297,10 @@ function _chainParts(parts) {
 function _applyFit() {
   if (!_map || !_trailFitBounds) return;
   _map.invalidateSize();
-  _map.fitBounds(_trailFitBounds, { padding: [20, 20] });
-  _map.setZoom(_map.getZoom() + 0.5);
+  // The tightest zoom that still shows the whole spine. There used to be a
+  // setZoom(+0.5) after this to make up for whole-level snapping; under
+  // zoomSnap 1 it rounded to a FULL extra level and cut most trails off.
+  _map.fitBounds(_trailFitBounds, { padding: [20, 20], animate: false });
 }
 
 function _fitTrail() {
