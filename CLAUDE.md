@@ -34,7 +34,13 @@ This file provides guidance to Claude Code when working with code in this reposi
 - Push to `main` → Cloudflare auto-deploys from `public/` directory
 - `wrangler.toml` at repo root configures the Worker; `directory = "public"` means only `public/` is served
 - Supabase CLI is linked: `supabase link --project-ref cfezwxpsiorvizzlxkih`
-- Database migrations live in `supabase/migrations/` and are pushed with `supabase db push`
+- Database migrations live in `supabase/migrations/` and are pushed with
+  `supabase db push --remote` (preview with `--dry-run`; check with
+  `supabase migration list --remote`). **CLI 3.x targets a local Docker stack
+  unless `--remote` is given.** It authenticates through `supabase login` (your
+  Supabase account) and a temporary login role, so no database password is
+  needed — the password-based 2.x flow kept failing SASL auth (fixed
+  2026-12-27 by updating the CLI via npm to 3.8.0).
 
 **Never commit:**
 - The Supabase database password (used only in CLI/tools, never in web code)
@@ -66,8 +72,9 @@ public/                          ← everything served to users
       trail.geojson              ← trail geometry for Leaflet rendering
       points.json                ← interpolated trail points (for click snapping)
     arizona-trail/data/
-      points.json                ← trail.geojson MISSING — 56MB exceeds Cloudflare limit
-                                 ← needs simplified version before AZT map works
+      trail.geojson              ← simplified 2026-08-14 (1.2MB; the 56MB original
+                                 ← exceeded Cloudflare's limit)
+      points.json
     continental-divide-trail/data/
       trail.geojson
       points.json
@@ -240,10 +247,10 @@ is the one meta file that is minified and should not be.
 
 ### Migration status
 
-On the canonical schema: AT, AZT, Natchez, IAT, NET, PCT, CDT, NCT, PNT.
-**Legacy, still to migrate: Florida** (uses `axis_mile`, no `route_id`) and
-**Potomac Heritage** (uses `on_spine`/`section_mile`/`alt_id`, and 34% of its
-points carry no `mile` at all).
+On the canonical schema: AT, AZT, Natchez, IAT, NET, PCT, CDT, NCT, PNT, PHT
+(rebuilt from NPS GIS 2026-10, and `build-pht-data.js` now writes the canonical
+files directly), and the C&O Canal Towpath (built canonical from the start).
+**Legacy, still to migrate: Florida** (uses `axis_mile`, no `route_id`).
 
 `route_kind` is populated on **PHT only** so far. FT, NET and the other
 alternate-bearing trails need a later pass to adopt it; their existing
@@ -294,7 +301,7 @@ Use `#4a7c59` (forest green) as the primary trail color — distinct from TrailT
 | Trail | File | Notes |
 |-------|------|-------|
 | Appalachian | `trail.geojson`, `points.json` | OK |
-| Arizona | `points.json` only | **trail.geojson missing** — original 56MB, needs simplified version |
+| Arizona | `trail.geojson`, `points.json` | `trail.geojson` simplified 2026-08-14 to 1.2MB (the 56MB original exceeded Cloudflare's limit) |
 | Continental Divide | `trail.geojson`, `points.json`, `cdt_meta.json` | Rebuilt 2026-09 from CDTC's official GIS via `scripts/build-cdt-data.js`. **3039.98mi**, 6523 points at **0.5mi**, 5 regions, 126 sections. Mile axis is CDTC's *Half_Mile_Markers* layer; sections and regions come from its *2026_CDT_Trail_Sections_view*. Replaces a 2019 USFS snapshot whose only structure was four latitude bands — those put **260mi of Idaho/Montana border ridge under `state: "WY"`** and never emitted `ID` at all. The old build also inverted **RMNP**: its layer had only the western bypass connector, so the axis ran along the bypass and the real route through the park was a 40mi "alternate". CDTC's Primary Route goes through the park; the 4.4mi **Tonahutu Creek Route** is the alternate. 5 alternates, 2 official (`tonahutu`, `chief-mtn`) and 3 from OSM (`gila`, `anaconda`, `spotted-bear`, tagged `official: false`) — see the alternates section below |
 | Florida | `trails.geojson`, `points.json` | Note: plural filename |
 | Ice Age | `trail.geojson`, `points.json`, `iat_meta.json` | Rebuilt 2026-09 from IATA's official `IAT_Segments_CR` layer. **1153.1mi** (701.6 certified + 451.4 connecting), 126 sections. Main spine follows the **east bifurcation**; Baraboo is the alternate (`route_id: "west-alt"`, 80.6mi). Connecting routes are hikeable and count toward mileage — tagged `route_type: "roadwalk"`, rendered dashed. Opposite of Natchez. Full source and build notes in TrailTemps CLAUDE.md, "IAT Geometry Source" |
