@@ -31,7 +31,10 @@
     <!-- Dashboard view (default) -->
     <div id="dashboard-view">
       <div class="container">
-        <h2 class="dashboard-heading">Your Trails</h2>
+        <div class="dashboard-top">
+          <h2>Your Trails</h2>
+          <button id="dashboard-log-btn" class="btn btn-outline" type="button">Hike Log</button>
+        </div>
         <div id="trail-groups"></div>
       </div>
     </div>
@@ -172,7 +175,30 @@
         </div>
       </div><!-- #trail-info -->
 
+      <!-- Latest hikes on this trail; filled by hike-log.js -->
+      <div class="recent-hikes">
+        <div class="container">
+          <div class="recent-hikes-head">
+            <div class="trail-info-heading">Recent Hikes</div>
+            <button class="link-btn" id="recent-see-all" type="button"></button>
+          </div>
+          <div id="recent-hikes-list"></div>
+        </div>
+      </div>
+
     </div><!-- #map-view -->
+
+    <!-- Hike log — every hike, by year; filled by hike-log.js -->
+    <div id="log-view" class="hidden">
+      <div class="container">
+        <button class="link-btn log-back" id="log-back-btn" type="button">&#8592; Dashboard</button>
+        <div class="log-top">
+          <h2>Hike Log <span class="log-count" id="log-count" role="status"></span></h2>
+          <select id="log-trail-filter" aria-label="Show hikes on"></select>
+        </div>
+        <div id="log-list"></div>
+      </div>
+    </div>
 
   </div><!-- #app-shell -->
 
@@ -184,6 +210,7 @@
   <script src="/js/hydrate-points.js"></script>
   <script src="/js/shared-miles.js"></script>
   <script src="/js/map.js"></script>
+  <script src="/js/hike-log.js"></script>
   <script src="/js/app.js"></script>
   <script>
     (async function () {
@@ -290,7 +317,7 @@
         <span class="settings-option-text">
           <span class="settings-option-title">Count miles on overlapping trails</span>
           <span class="settings-option-hint">Where two trails share the same ground, a hike logged on one
-            also counts toward the other, and shows on its map as a dashed line. Your hikes are still
+            also counts toward the other, and shows on its map too. Your hikes are still
             stored once; turning this off just hides the shared miles again.
             <span id="setting-share-miles-pairs"></span></span>
         </span>

@@ -225,9 +225,10 @@ function renderTrailInfo(trail, segments) {
     miles > 0 ? `${miles.toFixed(1)} mi` : '—';
   document.getElementById('info-pct').textContent =
     pct > 0 ? (pct < 0.1 ? '<0.1%' : `${pct.toFixed(1)}%`) : '—';
-  // Count stored hikes, not drawn rows: one hike projected from another trail
-  // can land on several routes here and is still one session.
-  const sessions = new Set(segments.map(s => s.source_id ?? s.id)).size;
+  // Count hikes, not rows: one hike can be several rows, either split where it
+  // crossed routes or projected here from another trail. Same grouping as the
+  // hike log, so this always matches its "See all N hikes".
+  const sessions = groupHikes(segments, _allSegments).length;
   document.getElementById('info-sessions').textContent =
     sessions > 0 ? sessions : '—';
 
@@ -241,6 +242,7 @@ function renderTrailInfo(trail, segments) {
   document.getElementById('info-last').textContent =
     dates.length > 1 ? formatDate(dates[dates.length - 1]) : '—';
 
+  renderRecentHikes(trail);
 }
 
 function initTrailSelector() {
@@ -278,7 +280,9 @@ function closeTrailSelector() {
   document.getElementById('trail-selector-menu').classList.add('hidden');
 }
 
-async function showTrail(trailId) {
+// `focusRows` (optional) are one hike's rows on this trail: the map opens on
+// that hike instead of the whole trail.
+async function showTrail(trailId, focusRows) {
   const trail = TRAILS.find(t => t.id === trailId);
   if (!trail) return;
 
@@ -288,6 +292,7 @@ async function showTrail(trailId) {
   _currentTrail = trail;
 
   document.getElementById('dashboard-view').classList.add('hidden');
+  hideHikeLog();
   document.getElementById('map-view').classList.remove('hidden');
   document.getElementById('map-trail-name').textContent = trail.name;
   // Not every trail numbers its miles northbound: the C&O counts towpath
@@ -303,7 +308,9 @@ async function showTrail(trailId) {
   // Refit rather than only invalidating: the first fit inside loadTrail ran
   // before this view had its real size, and invalidateSize keeps the old zoom.
   requestAnimationFrame(() => {
-    if (typeof refitTrail === 'function') refitTrail();
+    // The hiker may have moved on while the trail was loading.
+    if (focusRows && _currentTrail === trail && !isHikeLogOpen()) focusSegments(focusRows);
+    else if (typeof refitTrail === 'function') refitTrail();
     else if (_map) _map.invalidateSize();
   });
 }
@@ -314,6 +321,7 @@ function showDashboard() {
   closeSegmentDrawer();
   _currentTrail = null;
   document.getElementById('map-view').classList.add('hidden');
+  hideHikeLog();
   document.getElementById('dashboard-view').classList.remove('hidden');
 }
 
@@ -733,6 +741,7 @@ function _applySettings() {
     renderTrailInfo(_currentTrail, segs);
     if (typeof redrawSegments === 'function') redrawSegments(segs);
   }
+  if (isHikeLogOpen()) renderHikeLog();
 }
 
 async function _changeSetting(key, value) {
@@ -785,5 +794,6 @@ async function initApp(user) {
   renderDashboard();
   initTrailSelector();
   initSegmentTracking();
+  initHikeLog();
   initSettings();
 }

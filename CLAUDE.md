@@ -64,6 +64,8 @@ public/                          ← everything served to users
     app.js                       ← main app logic
     auth.js                      ← Supabase auth (sign in, sign up, sign out)
     db.js                        ← all Supabase database calls (isolated here)
+    hike-log.js                  ← Recent Hikes list + Hike Log screen; groupHikes()
+                                 ← folds split/shared rows back into one hike
     map.js                       ← Leaflet map setup and trail rendering
     shared-miles.js              ← projects hikes onto trails sharing their ground
     trails.js                    ← trail metadata (slugs, names, colors, category)

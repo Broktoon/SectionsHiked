@@ -10,6 +10,8 @@ let _trailTotalMiles = null; // trail.totalMiles for the currently loaded trail
 let _altBranches = {};     // passage id (e.g. "11e") -> { altOf, coords: LatLng[] }; alt-route passages only
 let _segmentLayers = [];
 let _trailFitBounds = null;  // bounds of the current trail's spine, for refitTrail()
+let _focusHalo = null;        // outline marking the hike chosen from a list
+let _focusTimer = null;
 let _fitObserver = null;     // waits for the map container to actually get a size
 
 // Select mode state
@@ -326,8 +328,38 @@ function refitTrail() {
   _fitTrail();
 }
 
+// Zoom to one hike (its rows on the loaded trail) and outline it for a few
+// seconds, so it can be told apart from its neighbours. Called when a hike is
+// picked from the recent list or the hike log.
+function focusSegments(rows) {
+  if (!_map || !rows || rows.length === 0) return;
+  _clearFocusHalo();
+  // A first fit still waiting for the container's size would undo this one.
+  if (_fitObserver) { _fitObserver.disconnect(); _fitObserver = null; }
+
+  const paths = rows.map(_segmentPath);
+  _map.closePopup();
+  _map.invalidateSize();
+  _map.fitBounds(L.latLngBounds(paths.flat()), { padding: [40, 40], maxZoom: 15 });
+  _focusHalo = L.polyline(paths, {
+    color: '#1d3f2a', weight: 11, opacity: 0.8, smoothFactor: 0, interactive: false,
+  }).addTo(_map).bringToBack();
+  _focusTimer = setTimeout(_clearFocusHalo, 5000);
+
+  document.querySelector('.map-outer').scrollIntoView({
+    block: 'start',
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  });
+}
+
+function _clearFocusHalo() {
+  clearTimeout(_focusTimer);
+  if (_focusHalo) { _map.removeLayer(_focusHalo); _focusHalo = null; }
+}
+
 async function loadTrail(trail, segments) {
   initMap();
+  _clearFocusHalo();
 
   if (_trailLayer) { _map.removeLayer(_trailLayer); _trailLayer = null; }
   if (_fitObserver) { _fitObserver.disconnect(); _fitObserver = null; }
@@ -569,6 +601,7 @@ function addSegmentToMap(seg) {
 // trail shows.
 function redrawSegments(segments) {
   if (!_map) return;
+  _clearFocusHalo();
   _segmentLayers.forEach(l => _map.removeLayer(l));
   _segmentLayers = [];
   for (const seg of segments) _addSegmentLine(seg);

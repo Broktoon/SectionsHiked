@@ -8,7 +8,9 @@ async function getAllSegments(userId) {
     // This list is explicit, so a new column has to be added here or it never
     // reaches the caller.
     .select('id, trail_id, start_lat, start_lng, end_lat, end_lng, start_mile, end_mile, '
-      + 'states, date_begun, route_kind, route_id, hike_group_id')
+      + 'states, date_begun, route_kind, route_id, hike_group_id, '
+      // Read by the hike log (hike-log.js).
+      + 'date_completed, duration_minutes, trip_type, notes, flora_fauna, created_at')
     .eq('user_id', userId);
   if (error) throw error;
   return data ?? [];
@@ -64,6 +66,15 @@ async function saveUserSettings(userId, settings) {
   const { error } = await sb.from('profiles')
     .update({ settings })
     .eq('id', userId);
+  if (error) throw error;
+}
+
+// Every row of one hike, in a single request so a failure cannot leave half of
+// an outing behind.
+async function deleteSegments(ids) {
+  const { error } = await sb.from('hike_segments')
+    .delete()
+    .in('id', ids);
   if (error) throw error;
 }
 
