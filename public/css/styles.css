@@ -1464,7 +1464,42 @@ th {
 #log-view {
   flex: 1;
   overflow-y: auto;
+  overflow-anchor: none;         /* selectHike() holds the tapped row in place */
   padding-bottom: 32px;
+}
+
+/* The map pinned above the list. `isolation` keeps Leaflet's own z-indexes
+   (up to 1000) inside this box. */
+.log-map {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  isolation: isolate;
+  padding: 10px 0;
+  background: var(--color-bg);
+}
+.log-map-slot { position: relative; }
+.log-map #map {
+  height: clamp(190px, 34vh, 380px);
+  max-width: 100%;             /* #map is capped at --mapw elsewhere */
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.log-map-status {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 1000;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  font-size: 13px;
+  background: var(--color-white);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+/* A phone on its side: leave room for the list. */
+@media (max-height: 480px) {
+  .log-map #map { height: 45vh; }
 }
 .log-back { margin-top: 8px; }
 .log-top {
@@ -1508,6 +1543,8 @@ th {
 .log-hike[open] > .hike-row::before { content: '\25BE'; }
 .log-hike > .hike-row::-webkit-details-marker { display: none; }
 .log-hike-body { padding: 4px 14px 14px 34px; }
+.log-hike.selected { box-shadow: inset 4px 0 0 var(--color-primary); }
+.log-hike.selected > .hike-row { background: var(--color-primary-light); box-shadow: inset 4px 0 0 var(--color-primary); }
 
 .hike-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14px; }
 .hike-facts dt { color: var(--muted); }

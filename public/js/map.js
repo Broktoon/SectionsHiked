@@ -12,6 +12,10 @@ let _segmentLayers = [];
 let _trailFitBounds = null;  // bounds of the current trail's spine, for refitTrail()
 let _focusHalo = null;        // outline marking the hike chosen from a list
 let _focusTimer = null;
+let _zooming = false;        // a zoom animation is running
+let _pendingFit = null;      // the view to go to once it ends
+let _loadToken = 0;          // newest loadTrail call; older ones stop when they see it
+let _pointsWanted = null;    // likewise for _loadPoints
 let _fitObserver = null;     // waits for the map container to actually get a size
 
 // Select mode state
@@ -31,6 +35,10 @@ let onSegmentChosen = null;
 // Set by app.js; called with (segmentId, layer) when user clicks Delete in a segment popup.
 let onSegmentDelete = null;
 
+// Set by hike-log.js; called with (segment) when a saved segment is clicked.
+// Returning true means the click was used, so no popup opens.
+let onSegmentPick = null;
+
 function initMap() {
   if (_map) return;
   // zoomSnap 0.1: with Leaflet's default of whole zoom levels, fitBounds can
@@ -43,9 +51,29 @@ function initMap() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 18,
   }).addTo(_map);
+
+  _map.on('zoomanim', () => { _zooming = true; });
+  _map.on('zoomend', () => {
+    _zooming = false;
+    const fit = _pendingFit;
+    _pendingFit = null;
+    if (fit) setTimeout(() => _fitTo(...fit), 0);
+  });
+}
+
+// fitBounds, where the latest request always wins. Leaflet silently ignores a
+// new view during a zoom animation, so two hikes picked in quick succession
+// could leave the map on the first. These moves are therefore never animated
+// (an animation also starts a frame late, which no flag can see coming), and
+// one that lands while the user's own +/- or wheel zoom is running waits for it.
+function _fitTo(bounds, options) {
+  if (_zooming) { _pendingFit = [bounds, options]; return; }
+  _map.invalidateSize();
+  _map.fitBounds(bounds, { ...options, animate: false });
 }
 
 async function _loadPoints(trail) {
+  _pointsWanted = trail.id;
   if (_pointsTrailId === trail.id) return;
   _points = null;
   _trailMeta = null;
@@ -54,6 +82,7 @@ async function _loadPoints(trail) {
     const resp = await fetch(`/trails/${trail.id}/data/points.json`);
     if (!resp.ok) return;
     let pts = await resp.json();
+    let trailMeta = null;
 
     // A trail on the canonical 7-field schema stores only lat, lon, mile,
     // route_id, route_type and state. Everything else this file reads —
@@ -69,7 +98,7 @@ async function _loadPoints(trail) {
         const mresp = await fetch(`/trails/${trail.id}/data/${trail.metaFile}`);
         if (mresp.ok) {
           const meta = await mresp.json();
-          _trailMeta = meta;
+          trailMeta = meta;
           if (meta && meta.hydrate && typeof hydratePoints === 'function') {
             pts = hydratePoints(pts, meta);
           }
@@ -79,7 +108,10 @@ async function _loadPoints(trail) {
       }
     }
 
+    // Another trail was opened while this one was loading: leave its data be.
+    if (_pointsWanted !== trail.id) return;
     _points = pts;
+    _trailMeta = trailMeta;
     _pointsTrailId = trail.id;
   } catch (e) {
     console.warn('points.json load failed:', trail.id, e);
@@ -298,11 +330,10 @@ function _chainParts(parts) {
 // guess: the fit happens the first time the element reports real dimensions.
 function _applyFit() {
   if (!_map || !_trailFitBounds) return;
-  _map.invalidateSize();
   // The tightest zoom that still shows the whole spine. There used to be a
   // setZoom(+0.5) after this to make up for whole-level snapping; under
   // zoomSnap 1 it rounded to a FULL extra level and cut most trails off.
-  _map.fitBounds(_trailFitBounds, { padding: [20, 20], animate: false });
+  _fitTo(_trailFitBounds, { padding: [20, 20] });
 }
 
 function _fitTrail() {
@@ -328,10 +359,12 @@ function refitTrail() {
   _fitTrail();
 }
 
-// Zoom to one hike (its rows on the loaded trail) and outline it for a few
-// seconds, so it can be told apart from its neighbours. Called when a hike is
-// picked from the recent list or the hike log.
-function focusSegments(rows) {
+// Zoom to one hike (its rows on the loaded trail) and outline it, so it can be
+// told apart from its neighbours. From a trail page's recent list the outline
+// fades after a few seconds and the page scrolls up to the map. The hike log
+// passes `keep`: its map is already in view, and the outline marks the selected
+// row for as long as it stays selected.
+function focusSegments(rows, { keep = false } = {}) {
   if (!_map || !rows || rows.length === 0) return;
   _clearFocusHalo();
   // A first fit still waiting for the container's size would undo this one.
@@ -339,11 +372,11 @@ function focusSegments(rows) {
 
   const paths = rows.map(_segmentPath);
   _map.closePopup();
-  _map.invalidateSize();
-  _map.fitBounds(L.latLngBounds(paths.flat()), { padding: [40, 40], maxZoom: 15 });
+  _fitTo(L.latLngBounds(paths.flat()), { padding: keep ? [24, 24] : [40, 40], maxZoom: 15 });
   _focusHalo = L.polyline(paths, {
     color: '#1d3f2a', weight: 11, opacity: 0.8, smoothFactor: 0, interactive: false,
   }).addTo(_map).bringToBack();
+  if (keep) return;
   _focusTimer = setTimeout(_clearFocusHalo, 5000);
 
   document.querySelector('.map-outer').scrollIntoView({
@@ -357,7 +390,9 @@ function _clearFocusHalo() {
   if (_focusHalo) { _map.removeLayer(_focusHalo); _focusHalo = null; }
 }
 
+// Resolves to false when another trail was opened before this one finished.
 async function loadTrail(trail, segments) {
+  const token = ++_loadToken;
   initMap();
   _clearFocusHalo();
 
@@ -372,6 +407,7 @@ async function loadTrail(trail, segments) {
 
   // Load points.json for snapping and state lookup during segment selection.
   await _loadPoints(trail);
+  if (token !== _loadToken) return false;
 
   // trail.geojsonFile === null means no file exists for this trail
   if (trail.geojsonFile !== null) {
@@ -380,6 +416,7 @@ async function loadTrail(trail, segments) {
       const resp = await fetch(`/trails/${trail.id}/data/${filename}`);
       if (resp.ok) {
         const geojson = await resp.json();
+        if (token !== _loadToken) return false;
         _trailLayer = L.geoJSON(geojson, {
           // Two kinds of roadwalk share this dashed style but not their
           // mileage treatment: route_id "roadwalk" is a non-hikeable gap
@@ -466,6 +503,7 @@ async function loadTrail(trail, segments) {
     }
   }
 
+  if (token !== _loadToken) return false;   // superseded, and the fetch failed
   for (const seg of segments) {
     _addSegmentLine(seg);
   }
@@ -474,6 +512,7 @@ async function loadTrail(trail, segments) {
   if (!_trailLayer && _segmentLayers.length > 0) {
     _map.fitBounds(L.featureGroup(_segmentLayers).getBounds(), { padding: [40, 40] });
   }
+  return true;
 }
 
 // One hike split across routes is stored as a row per route, and each row's
@@ -572,12 +611,16 @@ function _addSegmentLine(seg) {
     parts.push(`<em>Logged on ${from ? from.name : seg.source_trail_id}</em>`);
   }
   parts.push(`<button class="popup-delete-btn" data-segid="${seg.id}">Delete segment</button>`);
-  line.bindPopup(parts.join('<br>'));
 
-  line.on('popupopen', () => {
-    const btn = document.querySelector(`.popup-delete-btn[data-segid="${seg.id}"]`);
+  // Opened by hand rather than with bindPopup, so the hike log can take the
+  // click instead (onSegmentPick) without a popup flashing up first.
+  line.on('click', e => {
+    L.DomEvent.stopPropagation(e);
+    if (onSegmentPick && onSegmentPick(seg)) return;
+    const popup = L.popup().setLatLng(e.latlng).setContent(parts.join('<br>')).openOn(_map);
+    const btn = popup.getElement().querySelector('.popup-delete-btn');
     if (btn) btn.addEventListener('click', () => {
-      line.closePopup();
+      _map.closePopup(popup);
       // A shared row deletes the stored hike it was projected from, which
       // removes it from every trail it shows on.
       if (onSegmentDelete) onSegmentDelete(seg.projected ? seg.source_id : seg.id, line, seg);

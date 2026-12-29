@@ -196,6 +196,17 @@
           <h2>Hike Log <span class="log-count" id="log-count" role="status"></span></h2>
           <select id="log-trail-filter" aria-label="Show hikes on"></select>
         </div>
+      </div>
+      <!-- Pinned while the list scrolls. #map itself is moved in here while the
+           log is open (one Leaflet map serves both screens). -->
+      <div class="log-map hidden" id="log-map">
+        <div class="container">
+          <div class="log-map-slot" id="log-map-slot">
+            <div class="log-map-status hidden" id="log-map-status" role="status">Loading trail&hellip;</div>
+          </div>
+        </div>
+      </div>
+      <div class="container">
         <div id="log-list"></div>
       </div>
     </div>

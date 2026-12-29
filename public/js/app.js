@@ -280,9 +280,7 @@ function closeTrailSelector() {
   document.getElementById('trail-selector-menu').classList.add('hidden');
 }
 
-// `focusRows` (optional) are one hike's rows on this trail: the map opens on
-// that hike instead of the whole trail.
-async function showTrail(trailId, focusRows) {
+async function showTrail(trailId) {
   const trail = TRAILS.find(t => t.id === trailId);
   if (!trail) return;
 
@@ -304,12 +302,12 @@ async function showTrail(trailId, focusRows) {
 
   const segments = trailSegments(trailId);
   renderTrailInfo(trail, segments);
-  await loadTrail(trail, segments);
+  if (!await loadTrail(trail, segments)) return;   // another trail was opened
   // Refit rather than only invalidating: the first fit inside loadTrail ran
   // before this view had its real size, and invalidateSize keeps the old zoom.
   requestAnimationFrame(() => {
-    // The hiker may have moved on while the trail was loading.
-    if (focusRows && _currentTrail === trail && !isHikeLogOpen()) focusSegments(focusRows);
+    // The hike log may have been opened, taking the map, during the load.
+    if (isHikeLogOpen()) syncLogMap();
     else if (typeof refitTrail === 'function') refitTrail();
     else if (_map) _map.invalidateSize();
   });
@@ -741,7 +739,7 @@ function _applySettings() {
     renderTrailInfo(_currentTrail, segs);
     if (typeof redrawSegments === 'function') redrawSegments(segs);
   }
-  if (isHikeLogOpen()) renderHikeLog();
+  if (isHikeLogOpen()) { renderHikeLog(); syncLogMap(); }
 }
 
 async function _changeSetting(key, value) {
