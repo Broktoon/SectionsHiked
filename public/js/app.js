@@ -11,6 +11,9 @@ let _drawerOpen = false;
 let _floraEntries = [];
 let _formModeActive = false;
 
+// The hike being edited, or null. See "editing a hike" below.
+let _edit = null;
+
 // User settings. Every key the app reads has a default here, so a profile
 // that has never saved a setting (or a database without the settings column
 // yet) behaves exactly as the defaults say.
@@ -287,6 +290,7 @@ async function showTrail(trailId) {
   exitSelectMode();
   exitFormMode();
   closeSegmentDrawer();
+  _endEdit();
   _currentTrail = trail;
 
   document.getElementById('dashboard-view').classList.add('hidden');
@@ -308,6 +312,7 @@ async function showTrail(trailId) {
   requestAnimationFrame(() => {
     // The hike log may have been opened, taking the map, during the load.
     if (isHikeLogOpen()) syncLogMap();
+    else if (_edit) return;           // startEditHike has framed the hike
     else if (typeof refitTrail === 'function') refitTrail();
     else if (_map) _map.invalidateSize();
   });
@@ -317,6 +322,7 @@ function showDashboard() {
   exitSelectMode();
   exitFormMode();
   closeSegmentDrawer();
+  _endEdit();
   _currentTrail = null;
   document.getElementById('map-view').classList.add('hidden');
   hideHikeLog();
@@ -327,7 +333,7 @@ function _renderFloraChips() {
   const list = document.getElementById('flora-tag-list');
   list.innerHTML = _floraEntries.map((entry, i) => `
     <span class="tag-chip">
-      ${entry}
+      ${escapeHtml(entry)}
       <button type="button" class="tag-remove-btn" data-idx="${i}" aria-label="Remove">&#10005;</button>
     </span>`).join('');
   list.querySelectorAll('.tag-remove-btn').forEach(btn => {
@@ -348,6 +354,8 @@ function _addFloraEntry() {
   input.focus();
 }
 
+// `start` and `end` are null when editing a hike's details only; its points
+// stay as they are and the summary describes the hike as saved.
 function openSegmentDrawer(start, end, states) {
   _pendingStart = start;
   _pendingEnd = end;
@@ -355,18 +363,21 @@ function openSegmentDrawer(start, end, states) {
   _drawerOpen = true;
   _floraEntries = [];
 
-  const miles = (start.mile != null && end.mile != null)
-    ? Math.abs(end.mile - start.mile)
-    : haversine(start.lat, start.lng, end.lat, end.lng);
+  const miles = !start ? 0
+    : (start.mile != null && end.mile != null)
+      ? Math.abs(end.mile - start.mile)
+      : haversine(start.lat, start.lng, end.lat, end.lng);
   let summary;
-  if (start.mile != null && end.mile != null) {
+  if (!start) {
+    summary = _edit.summary;
+  } else if (start.mile != null && end.mile != null) {
     const lo = Math.min(start.mile, end.mile).toFixed(1);
     const hi = Math.max(start.mile, end.mile).toFixed(1);
     summary = `${miles.toFixed(1)} mi · Mile ${lo} → ${hi}`;
   } else {
     summary = `~${miles.toFixed(1)} mi`;
   }
-  if (states) summary += ` · ${states}`;
+  if (start && states) summary += ` · ${states}`;
   document.getElementById('drawer-segment-summary').textContent = summary;
 
   const today = new Date().toISOString().slice(0, 10);
@@ -380,11 +391,14 @@ function openSegmentDrawer(start, end, states) {
   document.getElementById('drawer-notes').value = '';
   document.getElementById('drawer-flora-input').value = '';
   document.getElementById('drawer-error').classList.add('hidden');
+  if (_edit) _fillDrawerFromHike(_edit.info);
   _renderFloraChips();
 
+  document.querySelector('#segment-drawer .drawer-title').textContent =
+    _edit ? 'Edit Hike' : 'Track a Segment';
   const saveBtn = document.getElementById('drawer-save-btn');
   saveBtn.disabled = false;
-  saveBtn.textContent = 'Save';
+  saveBtn.textContent = _edit ? 'Save changes' : 'Save';
 
   const drawer = document.getElementById('segment-drawer');
   drawer.classList.remove('hidden');
@@ -400,18 +414,20 @@ function closeSegmentDrawer() {
 }
 
 function cancelSegment() {
+  if (_edit) { cancelEditHike(); return; }
   exitSelectMode();
   exitFormMode();
   closeSegmentDrawer();
 }
 
-async function saveSegment() {
+// The drawer's fields, as stored. Null when the required start date is missing.
+function _drawerDetails() {
   const dateBegun = document.getElementById('drawer-date-begun').value;
   if (!dateBegun) {
     const errEl = document.getElementById('drawer-error');
     errEl.textContent = 'Please enter a start date.';
     errEl.classList.remove('hidden');
-    return;
+    return null;
   }
 
   const durationVal = document.getElementById('drawer-duration-val').value;
@@ -421,9 +437,7 @@ async function saveSegment() {
     ? Math.round(parseFloat(durationVal) * unitMultiplier[durationUnit])
     : null;
 
-  const common = {
-    user_id: _currentUser.id,
-    trail_id: _currentTrail.id,
+  return {
     date_begun: dateBegun,
     date_completed: document.getElementById('drawer-date-completed').value || null,
     duration_minutes: durationMinutes,
@@ -434,6 +448,11 @@ async function saveSegment() {
     notes: document.getElementById('drawer-notes').value.trim() || null,
     flora_fauna: _floraEntries.length > 0 ? JSON.stringify(_floraEntries) : null,
   };
+}
+
+// The rows one hike between _pendingStart and _pendingEnd is stored as.
+function _segmentRows(details) {
+  const common = { user_id: _currentUser.id, trail_id: _currentTrail.id, ...details };
 
   // One row is one continuous span on ONE route. A hike whose ends sit on
   // different routes is split at the junction into a leg each, sharing a
@@ -491,6 +510,15 @@ async function saveSegment() {
       : (legs.length === 1 ? _pendingStates
         : _getStatesForSegment(leg.start.mile, leg.end.mile, leg.route_id)),
   }));
+
+  return rows;
+}
+
+async function saveSegment() {
+  const details = _drawerDetails();
+  if (!details) return;
+  if (_edit) { saveEditedHike(details); return; }
+  const rows = _segmentRows(details);
 
   const saveBtn = document.getElementById('drawer-save-btn');
   saveBtn.disabled = true;
@@ -567,7 +595,8 @@ function _showModeToggle() {
 
 function _hideModeToggle() {
   document.getElementById('track-mode-toggle').classList.add('hidden');
-  document.getElementById('track-segment-btn').classList.remove('hidden');
+  // While editing, the Track button stays away: this is not a new hike.
+  document.getElementById('track-segment-btn').classList.toggle('hidden', !!_edit);
 }
 
 function enterFormMode() {
@@ -584,6 +613,21 @@ function enterFormMode() {
   _buildStateOptions(document.getElementById('form-start-state'));
   _buildStateOptions(document.getElementById('form-end-state'));
 
+  const hint = document.getElementById('form-mode-edit-hint');
+  hint.classList.add('hidden');
+  if (_edit) {
+    // Fill in the hike's current ends, so only what changes needs typing.
+    const fill = (which, snap) => {
+      const sel = document.getElementById(`form-${which}-state`);
+      if (snap.state && [...sel.options].some(o => o.value === snap.state)) sel.value = snap.state;
+      document.getElementById(`form-${which}-mile`).value = snap.mile != null ? snap.mile : '';
+    };
+    fill('start', _edit.start);
+    fill('end', _edit.end);
+    hint.textContent = 'These are the hike’s current start and end. Change either one, then continue.';
+    hint.classList.remove('hidden');
+  }
+
   document.getElementById('form-mode-panel').classList.remove('hidden');
   document.getElementById('form-start-state').focus();
 }
@@ -592,7 +636,7 @@ function exitFormMode() {
   if (!_formModeActive) return;
   _formModeActive = false;
   document.getElementById('form-mode-panel').classList.add('hidden');
-  document.getElementById('track-segment-btn').classList.remove('hidden');
+  document.getElementById('track-segment-btn').classList.toggle('hidden', !!_edit);
 }
 
 function _previewAndContinue() {
@@ -678,7 +722,13 @@ function initSegmentTracking() {
 
   document.getElementById('mode-map-btn').addEventListener('click', () => {
     _hideModeToggle();
-    if (_currentTrail) enterSelectMode(_currentTrail);
+    if (!_currentTrail) return;
+    if (_edit) {
+      document.getElementById('select-continue-btn').classList.remove('hidden');
+      enterEditPointsMode(_currentTrail, _edit.start, _edit.end);
+    } else {
+      enterSelectMode(_currentTrail);
+    }
   });
 
   document.getElementById('mode-form-btn').addEventListener('click', () => {
@@ -686,8 +736,21 @@ function initSegmentTracking() {
   });
 
   document.getElementById('mode-cancel-btn').addEventListener('click', () => {
+    if (_edit) { cancelEditHike(); return; }
     _hideModeToggle();
   });
+
+  document.getElementById('mode-details-btn').addEventListener('click', () => {
+    if (!_edit) return;
+    document.getElementById('track-mode-toggle').classList.add('hidden');
+    _edit.detailsOnly = true;
+    openSegmentDrawer(null, null, null);
+  });
+  document.getElementById('select-continue-btn').addEventListener('click', continueEditPoints);
+  document.getElementById('edit-cancel-btn').addEventListener('click', cancelEditHike);
+  onEditPointsChanged = ok => {
+    document.getElementById('select-continue-btn').disabled = !ok;
+  };
 
   document.getElementById('form-mode-cancel-btn').addEventListener('click', cancelSegment);
   document.getElementById('form-preview-btn').addEventListener('click', _previewAndContinue);
@@ -709,6 +772,175 @@ function initSegmentTracking() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') cancelSegment();
   });
+}
+
+// ---------------------------------------------------------- editing a hike
+//
+// Started from the Hike Log. The hike is opened on the trail it was LOGGED on,
+// whatever trail the log was showing, because its miles are that trail's. The
+// usual Map / Form choice then opens with the hike's ends already placed, plus
+// "Non-map details only" for changing everything but the ends.
+//
+// SAVING. Details only: one update to every stored row of the hike. New ends:
+// the hike is saved again from scratch, because moving an end can change how
+// many rows it is (one per route crossed), and the old rows are then deleted.
+// Insert first, so a failure part way leaves a duplicate the hiker can see and
+// delete, never a lost hike. The new rows keep the old created_at.
+//
+// Overlapping trails need nothing here. A hike is stored once, on the trail it
+// was logged on, and every other trail's copy is projected from it at read
+// time (shared-miles.js), so it follows the edit: moved onto shared ground it
+// starts counting on the other trail, moved off it stops.
+
+// The hike's two ends. A hike stored as several legs has its legs' shared ends
+// at each junction; the two ends that meet no other leg are the hike's own.
+function _hikeEnds(rows) {
+  const ends = [];
+  rows.forEach((r, leg) => {
+    ends.push({ leg, lat: r.start_lat, lng: r.start_lng, route: r.route_id ?? 'main' });
+    ends.push({ leg, lat: r.end_lat, lng: r.end_lng, route: r.route_id ?? 'main' });
+  });
+  let open = ends;
+  if (rows.length > 1) {
+    open = ends.filter(a => !ends.some(b => b.leg !== a.leg
+      && haversine(a.lat, a.lng, b.lat, b.lng) <= ROUTE_LINK_TOL * 2));
+    if (open.length !== 2) open = [ends[0], ends[ends.length - 1]];
+  }
+  return open.map(e => snapAt(e.lat, e.lng, e.route));
+}
+
+function _fillDrawerFromHike(info) {
+  document.getElementById('drawer-date-begun').value = info.date_begun ?? '';
+  document.getElementById('drawer-date-completed').value = info.date_completed ?? '';
+  const m = info.duration_minutes;
+  const [val, unit] = !m ? ['', 'hours']
+    : m % 1440 === 0 ? [m / 1440, 'days']
+    : m % 60 === 0 ? [m / 60, 'hours']
+    : [m, 'minutes'];
+  document.getElementById('drawer-duration-val').value = val;
+  document.getElementById('drawer-duration-unit').value = unit;
+  document.querySelectorAll('input[name="trip-type"]').forEach(r => {
+    r.checked = r.value === info.trip_type;
+  });
+  document.getElementById('drawer-notes').value = info.notes ?? '';
+  _floraEntries = _floraList(info.flora_fauna);
+}
+
+// `hike` comes from the Hike Log (groupHikes). `back` is how to put the log
+// back as it was: { trailId, filter }.
+async function startEditHike(hike, back) {
+  const group = hike.info.hike_group_id;
+  const ids = _allSegments
+    .filter(s => hike.stored.has(s.id) || (group && s.hike_group_id === group))
+    .map(s => s.id);
+  const rows = _allSegments.filter(s => ids.includes(s.id));
+  const trailId = hike.loggedOn;
+
+  await showTrail(trailId);
+  if (_currentTrail?.id !== trailId || isHikeLogOpen()) return;   // moved on meanwhile
+
+  const [start, end] = _hikeEnds(rows);
+  if (!start || !end) {
+    alert('This trail’s data could not be loaded, so the hike can’t be edited right now.');
+    returnToHikeLog(back, hike.key);
+    return;
+  }
+  _edit = {
+    ids, info: hike.info, start, end, back, key: hike.key,
+    detailsOnly: false,
+    summary: [_hikeMilesText(hike), _hikeRangeText(hike), _hikeStatesText(hike)]
+      .filter(Boolean).join(' · '),
+  };
+
+  // The hike is drawn by its handles and preview while it is edited, not as
+  // a saved line underneath them.
+  const editing = new Set(ids);
+  redrawSegments(trailSegments(trailId).filter(s => !editing.has(s.source_id ?? s.id)));
+  focusSegments(rows, { keep: true });
+
+  document.getElementById('edit-banner-text').textContent =
+    `Editing your hike of ${_hikeDateText(hike)} (${_hikeMilesText(hike)})`;
+  document.getElementById('edit-banner').classList.remove('hidden');
+
+  // Form mode asks for a main-trail mile, so it can only place ends there.
+  const formOk = start.route_id === 'main' && end.route_id === 'main'
+    && start.mile != null && end.mile != null;
+  const formBtn = document.getElementById('mode-form-btn');
+  formBtn.disabled = !formOk;
+  formBtn.title = formOk ? '' : 'Form mode places ends on the main trail only. Use Map for this hike.';
+  document.getElementById('mode-details-btn').classList.remove('hidden');
+  _showModeToggle();
+  document.getElementById('map-view').scrollTop = 0;
+}
+
+// Clear the editing state and put the trail page back to normal. Called on
+// every way out, including the trail selector.
+function _endEdit() {
+  if (!_edit) return;
+  _edit = null;
+  exitSelectMode();
+  exitFormMode();
+  closeSegmentDrawer();
+  _hideModeToggle();
+  document.getElementById('edit-banner').classList.add('hidden');
+  document.getElementById('mode-details-btn').classList.add('hidden');
+  const formBtn = document.getElementById('mode-form-btn');
+  formBtn.disabled = false;
+  formBtn.title = '';
+  _clearFocusHalo();
+  if (_currentTrail) redrawSegments(trailSegments(_currentTrail.id));
+}
+
+function cancelEditHike() {
+  if (!_edit) return;
+  const { back, key } = _edit;
+  _endEdit();
+  returnToHikeLog(back, key);
+}
+
+async function saveEditedHike(details) {
+  const edit = _edit;
+  const saveBtn = document.getElementById('drawer-save-btn');
+  const errEl = document.getElementById('drawer-error');
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Saving…';
+
+  let key = edit.key;
+  let warning = null;
+  try {
+    if (edit.detailsOnly) {
+      const updated = await updateSegments(edit.ids, details);
+      const byId = new Map(updated.map(r => [r.id, r]));
+      _allSegments = _allSegments.map(s => byId.has(s.id) ? { ...s, ...byId.get(s.id) } : s);
+    } else {
+      const rows = _segmentRows(details).map(r => (
+        edit.info.created_at ? { ...r, created_at: edit.info.created_at } : r));
+      const saved = await addSegments(rows);
+      _allSegments.push(...saved);
+      key = saved[0].hike_group_id ?? saved[0].id;
+      try {
+        await deleteSegments(edit.ids);
+        const gone = new Set(edit.ids);
+        _allSegments = _allSegments.filter(s => !gone.has(s.id));
+      } catch (e) {
+        console.error('Old copy not removed:', e);
+        warning = 'Your changes were saved, but the old copy of this hike couldn’t be removed. '
+          + 'It is still in the Hike Log; delete it there.';
+      }
+    }
+  } catch (e) {
+    console.error('Edit failed:', e);
+    errEl.textContent = 'Save failed. Your hike is unchanged; please try again.';
+    errEl.classList.remove('hidden');
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Save changes';
+    return;
+  }
+
+  _endEdit();
+  renderDashboard();
+  if (warning) alert(warning);
+  returnToHikeLog(edit.back, key);
 }
 
 // ---------------------------------------------------------------- settings

@@ -1559,3 +1559,87 @@ th {
   .hike-where { grid-column: 3; }
   .hike-extra, .hike-shared, .hike-trail { grid-column: 3; }
 }
+
+/* ===================================================================
+   Editing a hike — banner, map handles, status-bar Continue
+=================================================================== */
+.edit-banner {
+  flex-shrink: 0;
+  padding: 8px 0;
+  background: #fff7e0;
+  border-bottom: 1px solid #f0dca0;
+}
+.edit-banner .container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.edit-banner .btn-sm { min-height: 44px; flex-shrink: 0; }
+
+/* A 44px touch target around a visible dot. */
+.leaflet-marker-icon.edit-handle {      /* leaflet.css loads later and sets display:block */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+}
+.edit-handle span {
+  display: block;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.edit-handle-start span { background: #e06060; }
+.edit-handle-end span   { background: #2ecc71; }
+.leaflet-dragging .edit-handle { cursor: grabbing; }
+
+.select-continue-btn {
+  padding: 4px 14px;
+  min-height: 28px;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-white);
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+}
+.select-continue-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.mode-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.mode-btn:disabled:hover { background: transparent; color: inherit; }
+
+.log-hike-actions .log-edit-btn { min-height: 44px; }
+#form-mode-edit-hint { margin-top: 10px; }
+
+/* While editing, the mode bar carries a fourth, longer button and the status
+   bar a Continue button and a longer hint. On a phone neither fits on one
+   line, so both may wrap inside the map rather than run off it. */
+.select-status-bar {
+  width: max-content;
+  max-width: calc(100% - 24px);
+  white-space: normal;
+}
+.track-mode-toggle:has(#mode-details-btn:not(.hidden)) {
+  max-width: calc(100% - 24px);
+  flex-wrap: wrap;
+  justify-content: center;
+  border-radius: 22px;
+}
+@media (max-width: 480px) {
+  .select-status-bar { border-radius: 18px; padding: 6px 10px 6px 14px; }
+  /* .map-container has 20px of padding; keep 8px inside the map itself. */
+  .track-mode-toggle:has(#mode-details-btn:not(.hidden)) { left: 28px; right: 28px; }
+  /* Two rows: Map and Form, then the long button with Cancel beside it. */
+  .track-mode-toggle:has(#mode-details-btn:not(.hidden)) { gap: 2px 4px; }
+  .track-mode-toggle:has(#mode-details-btn:not(.hidden)) .mode-btn { flex: 1 1 40%; padding: 8px 12px; }
+  .track-mode-toggle:has(#mode-details-btn:not(.hidden)) #mode-details-btn { flex: 1 1 auto; }
+  .track-mode-toggle:has(#mode-details-btn:not(.hidden)) .mode-cancel-btn { flex: 0 0 auto; border-left: none; border-radius: 999px; }
+  /* Clear of the zoom buttons: 20px container padding + 10px + 34px control. */
+  .select-status-bar { left: 72px; right: 28px; width: auto; max-width: none; transform: none; justify-content: space-between; }
+}

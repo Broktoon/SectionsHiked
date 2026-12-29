@@ -35,6 +35,10 @@ let onSegmentChosen = null;
 // Set by app.js; called with (segmentId, layer) when user clicks Delete in a segment popup.
 let onSegmentDelete = null;
 
+// Set by app.js; called when the hiker moves an end while editing a hike, so
+// the Continue button can follow whether the two ends are usable.
+let onEditPointsChanged = null;
+
 // Set by hike-log.js; called with (segment) when a saved segment is clicked.
 // Returning true means the click was used, so no popup opens.
 let onSegmentPick = null;
@@ -706,9 +710,118 @@ async function enterSelectMode(trail) {
   _map.on('click', _onMapClick);
 }
 
+// ------------------------------------------------- editing a hike's ends
+//
+// The same select mode as logging a new hike, entered with both ends already
+// placed: each end is a handle the hiker can drag, or the map can be tapped to
+// move whichever end is nearer. Nothing is sent anywhere until Continue
+// (continueEditPoints), which hands the two ends to onSegmentChosen exactly as
+// the second tap of a new hike does.
+
+const _handleIcon = cls => L.divIcon({
+  className: 'edit-handle ' + cls,
+  html: '<span></span>',
+  iconSize: [44, 44],           // the touch target; the dot inside is smaller
+  iconAnchor: [22, 22],
+});
+
+function _redrawEditPreview() {
+  if (_previewLine) { _map.removeLayer(_previewLine); _previewLine = null; }
+  const path = _pathAcrossRoutes(_startSnap, _endSnap)
+    ?? [[_startSnap.lat, _startSnap.lng], [_endSnap.lat, _endSnap.lng]];
+  _previewLine = L.polyline(path, {
+    color: '#2ecc71', weight: 4, opacity: 0.7, dashArray: '8 6', smoothFactor: 0,
+    interactive: false,
+  }).addTo(_map);
+  const same = editPointsSame();
+  _setStatusText(same ? 'Start and end are the same point' : 'Drag or tap to move an end');
+  if (onEditPointsChanged) onEditPointsChanged(!same);
+}
+
+function editPointsSame() {
+  return !!_startSnap && !!_endSnap
+    && _startSnap.lat === _endSnap.lat && _startSnap.lng === _endSnap.lng;
+}
+
+function _moveEditEnd(which, lat, lng) {
+  const snap = _snapToNearest(lat, lng);
+  if (which === 'start') { _startSnap = snap; _startMarker.setLatLng([snap.lat, snap.lng]); }
+  else                   { _endSnap = snap;   _endMarker.setLatLng([snap.lat, snap.lng]); }
+  _redrawEditPreview();
+}
+
+function _onEditMapClick(e) {
+  if (!_selectActive || !_startSnap || !_endSnap) return;
+  const { lat, lng } = e.latlng;
+  const toStart = haversine(lat, lng, _startSnap.lat, _startSnap.lng);
+  const toEnd = haversine(lat, lng, _endSnap.lat, _endSnap.lng);
+  _moveEditEnd(toStart <= toEnd ? 'start' : 'end', lat, lng);
+}
+
+// `start` and `end` are snap records (snapAt) for the hike's current ends.
+async function enterEditPointsMode(trail, start, end) {
+  if (_selectActive) exitSelectMode();
+  _selectActive = true;
+  document.getElementById('select-status-bar').classList.remove('hidden');
+  document.getElementById('track-segment-btn').classList.add('hidden');
+  _map.doubleClickZoom.disable();
+  await _loadPoints(trail);
+  _map.closePopup();
+  _setSegmentsClickable(false);
+
+  _startSnap = start;
+  _endSnap = end;
+  const handle = (snap, cls, which) => {
+    const m = L.marker([snap.lat, snap.lng], {
+      icon: _handleIcon(cls), draggable: true, autoPan: true, keyboard: false,
+      zIndexOffset: 1000,
+    }).addTo(_map);
+    m.on('dragend', () => { const p = m.getLatLng(); _moveEditEnd(which, p.lat, p.lng); });
+    return m;
+  };
+  _startMarker = handle(start, 'edit-handle-start', 'start');
+  _endMarker = handle(end, 'edit-handle-end', 'end');
+  _redrawEditPreview();
+  _fitTo(L.latLngBounds([[start.lat, start.lng], [end.lat, end.lng]]).pad(0.15), {
+    padding: [60, 60], maxZoom: 15,
+  });
+  _map.on('click', _onEditMapClick);
+}
+
+// The ends are settled: stop editing them and open the details drawer.
+function continueEditPoints() {
+  if (!_startSnap || !_endSnap || editPointsSame()) return;
+  _map.off('click', _onEditMapClick);
+  _startMarker.dragging.disable();
+  _endMarker.dragging.disable();
+  _setStatusText('Review your segment below');
+  if (onSegmentChosen) {
+    const states = _getStatesForSegment(_startSnap.mile, _endSnap.mile, _startSnap.route_id);
+    onSegmentChosen(_startSnap, _endSnap, states);
+  }
+}
+
+// The points.json record for a stored end, on the route it was logged on. A
+// row's two ends can sit on different routes (an unlinked cross-route row is
+// stored under its start's route), so a far miss falls back to the nearest
+// point on any route.
+function snapAt(lat, lng, routeId) {
+  if (!_points || _points.length === 0) return null;
+  const rid = routeId ?? 'main';
+  let best = null, bestDist = Infinity;
+  for (const p of _points) {
+    if ((p.route_id ?? 'main') !== rid) continue;
+    const d = haversine(lat, lng, p.lat, p.lon);
+    if (d < bestDist) { bestDist = d; best = p; }
+  }
+  if (!best || bestDist > 0.1) return _snapToNearest(lat, lng);
+  return _snapRecord(best);
+}
+
 function exitSelectMode() {
   if (_map) {
     _map.off('click', _onMapClick);
+    _map.off('click', _onEditMapClick);
     if (_selectActive) _map.doubleClickZoom.enable();
   }
   _selectActive = false;
@@ -719,6 +832,7 @@ function exitSelectMode() {
   if (_previewLine) { _map.removeLayer(_previewLine); _previewLine = null; }
 
   document.getElementById('select-status-bar').classList.add('hidden');
+  document.getElementById('select-continue-btn').classList.add('hidden');
   document.getElementById('track-segment-btn').classList.remove('hidden');
   document.getElementById('track-mode-toggle').classList.add('hidden');
 

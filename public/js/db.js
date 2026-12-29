@@ -69,6 +69,17 @@ async function saveUserSettings(userId, settings) {
   if (error) throw error;
 }
 
+// The same fields on every row of one hike, in a single request: editing a
+// hike's details only. Returns the updated rows.
+async function updateSegments(ids, fields) {
+  const { data, error } = await sb.from('hike_segments')
+    .update(fields)
+    .in('id', ids)
+    .select();
+  if (error) throw error;
+  return data ?? [];
+}
+
 // Every row of one hike, in a single request so a failure cannot leave half of
 // an outing behind.
 async function deleteSegments(ids) {

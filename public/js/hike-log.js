@@ -365,6 +365,7 @@ function renderHikeLog() {
           <div class="log-hike-body">
             ${_hikeDetailsHtml(hikes[i])}
             <div class="log-hike-actions">
+              <button type="button" class="btn btn-outline log-edit-btn" data-idx="${i}">Edit Hike</button>
               <button type="button" class="btn log-delete-btn" data-idx="${i}">Delete</button>
             </div>
           </div>
@@ -379,6 +380,11 @@ function renderHikeLog() {
       if (row.open) row.open = false; // stays selected, and on the map
       else selectHike(row.dataset.key);
     });
+  });
+  list.querySelectorAll('.log-edit-btn').forEach(btn => {
+    btn.addEventListener('click', () => startEditHike(hikes[Number(btn.dataset.idx)], {
+      trailId: _logReturnTrailId, filter: _logFilter,
+    }));
   });
   list.querySelectorAll('.log-delete-btn').forEach(btn => {
     btn.addEventListener('click', () => _deleteHike(hikes[Number(btn.dataset.idx)], btn));
@@ -422,6 +428,21 @@ async function _deleteHike(hike, btn) {
   view.scrollTop = scroll;
   const next = _logHikes[Math.min(position, _logHikes.length - 1)];
   if (next) _logRow(next.key).querySelector('summary').focus({ preventScroll: true });
+}
+
+// Back to the log after editing, as it was left, with `key` selected. A hike
+// whose edit moved it off the trail being listed (off shared ground, say) is
+// found under the trail it was logged on instead.
+function returnToHikeLog(back, key) {
+  showHikeLog(back?.trailId ?? undefined);
+  _logFilter = back?.filter ?? '';
+  renderHikeLog();
+  if (!_logHikes.some(h => h.key === key)) {
+    const row = _allSegments.find(s => (s.hike_group_id ?? s.id) === key);
+    if (row) { _logFilter = row.trail_id; renderHikeLog(); }
+  }
+  if (_logHikes.some(h => h.key === key)) selectHike(key, { fromMap: true });
+  else syncLogMap();
 }
 
 function initHikeLog() {

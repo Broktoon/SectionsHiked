@@ -67,11 +67,20 @@
         </div>
       </div>
 
+      <!-- Shown while a hike from the Hike Log is being edited -->
+      <div class="edit-banner hidden" id="edit-banner" role="status">
+        <div class="container">
+          <span id="edit-banner-text">Editing hike</span>
+          <button class="btn btn-outline btn-sm" id="edit-cancel-btn" type="button">Cancel</button>
+        </div>
+      </div>
+
       <!-- Map, constrained to container width to align with the header logo -->
       <div class="map-outer">
         <div class="container map-container">
           <div class="select-status-bar hidden" id="select-status-bar">
             <span id="select-status-text"></span>
+            <button class="select-continue-btn hidden" id="select-continue-btn" type="button">Continue</button>
             <button class="select-cancel-btn" id="select-cancel-btn" type="button">Cancel</button>
           </div>
           <div id="map"></div>
@@ -81,6 +90,7 @@
           <div class="track-mode-toggle hidden" id="track-mode-toggle">
             <button class="mode-btn" id="mode-map-btn" type="button">Map</button>
             <button class="mode-btn" id="mode-form-btn" type="button">Form</button>
+            <button class="mode-btn hidden" id="mode-details-btn" type="button">Non-map details only</button>
             <button class="mode-cancel-btn" id="mode-cancel-btn" type="button">Cancel</button>
           </div>
         </div>
@@ -109,6 +119,7 @@
             </div>
           </div>
           <div class="form-error hidden" id="form-mode-error"></div>
+          <div class="form-hint hidden" id="form-mode-edit-hint"></div>
           <div class="form-mode-actions">
             <button type="button" class="btn btn-outline" id="form-mode-cancel-btn">Cancel</button>
             <button type="button" class="btn btn-primary" id="form-preview-btn">Preview &amp; Continue &#8594;</button>
