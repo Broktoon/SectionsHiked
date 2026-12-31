@@ -382,25 +382,24 @@ th {
 .app-header {
   background: var(--color-white);
   border-bottom: 1px solid var(--border);
-  padding: 12px 0;
+  padding: 6px 0;
 }
+/* One row: logo, trail selector (trail pages only), username, Settings, Sign Out */
 .app-header .container {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 16px;
 }
+.app-header .logo { flex-shrink: 0; }
 .app-nav {
   display: flex;
   align-items: center;
   gap: 12px;
+  margin-left: auto;
+  min-width: 0;
 }
-.app-header .container { gap: 12px; }
-.app-header .logo { min-height: 44px; flex-shrink: 0; }
-.app-nav { min-width: 0; }
 .app-nav .btn { flex-shrink: 0; }
-@media (max-width: 480px) {
-  .app-header .logo-text { display: none; }   /* the icon alone; no room for both */
-}
+.app-nav .btn-icon { display: none; }
 .app-nav .username-label {
   min-width: 0;
   overflow: hidden;
@@ -408,6 +407,26 @@ th {
   white-space: nowrap;
   font-size: 14px;
   color: var(--muted);
+}
+@media (max-width: 720px) {
+  .app-header .container { gap: 10px; }
+  .app-header .logo-text { display: none; }
+  .app-nav { gap: 8px; }
+  /* Icons in place of words; the words stay for screen readers. */
+  .app-nav .btn { width: 44px; min-height: 44px; padding: 0; }
+  .app-nav .btn-icon { display: block; }
+  .app-nav .btn-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 480px) {
+  /* No room beside the trail selector; the dashboard still shows it. */
+  #app-shell:has(#map-view:not(.hidden)) .username-label { display: none; }
+  #app-shell:has(#map-view:not(.hidden)) .app-nav { flex-shrink: 0; }
 }
 
 /* ===================================================================
@@ -425,7 +444,7 @@ th {
   z-index: 100;
   background: var(--color-white);
   border-bottom: 1px solid var(--border);
-  padding: 12px 0;
+  padding: 6px 0;
 }
 .landing-header .container {
   display: flex;
@@ -562,19 +581,15 @@ a.logo { text-decoration: none; }
 }
 
 /* ===================================================================
-   Map view header + trail selector
+   Trail selector
 =================================================================== */
-.map-view-header {
-  background: var(--color-white);
-  border-bottom: 1px solid var(--border);
-  padding: 10px 0;
-  flex-shrink: 0;
-}
 
 /* Trail selector — dropdown button that switches trails or navigates away */
 .trail-selector {
   position: relative;
+  min-width: 0;
 }
+#app-shell:not(:has(#map-view:not(.hidden))) .trail-selector { display: none; }
 .trail-selector-btn {
   display: inline-flex;
   align-items: center;
@@ -588,9 +603,9 @@ a.logo { text-decoration: none; }
   border: 1.5px solid var(--color-primary);
   border-radius: var(--radius);
   cursor: pointer;
-  min-height: 36px;
+  min-height: 44px;
   transition: background 0.12s;
-  max-width: min(340px, 70vw);
+  max-width: 100%;
 }
 .trail-selector-btn:hover { background: var(--color-primary-light); }
 
@@ -605,7 +620,7 @@ a.logo { text-decoration: none; }
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 1000;
+  z-index: 1100;               /* above Leaflet's controls (1000) */
   background: var(--color-white);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
