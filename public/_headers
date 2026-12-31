@@ -8,7 +8,7 @@
 # OpenStreetMap refuses map tiles to pages that send no Referer.
 
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/ https://unpkg.com/leaflet@1.9.4/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: https://*.tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/; connect-src 'self' https://bmgkdgrhqjclgbqhhfaz.supabase.co https://cfezwxpsiorvizzlxkih.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net/npm/@supabase/ https://unpkg.com/leaflet@1.9.4/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: https://*.tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/; connect-src 'self' https://bmgkdgrhqjclgbqhhfaz.supabase.co https://cfezwxpsiorvizzlxkih.supabase.co; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

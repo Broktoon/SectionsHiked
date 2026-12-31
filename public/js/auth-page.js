@@ -3,6 +3,55 @@
 (function () {
   let redirecting = false;
 
+  // --- CAPTCHA (Cloudflare Turnstile) ---
+  // One widget per email form, drawn when its panel is first shown. The key is
+  // public; its secret half is in each Supabase project's settings. If Turnstile
+  // can't load or run, the form is still sent, and Supabase decides.
+  const TURNSTILE_KEY = '0x4AAAAAAHLsLQ0kloo7WWoE';
+  const captchas = {};   // panel id -> { id, token, failed, wake }
+  const captchaLoaded = new Promise(resolve => {
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.onload = () => resolve(!!window.turnstile);
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+
+  async function drawCaptcha(panelId) {
+    const box = document.querySelector('#' + panelId + ' .captcha');
+    if (!box || captchas[panelId] || !(await captchaLoaded) || captchas[panelId]) return;
+    const c = captchas[panelId] = { token: null, failed: false, wake: () => {} };
+    c.id = turnstile.render(box, {
+      sitekey: TURNSTILE_KEY,
+      size: 'flexible',
+      callback: token => { c.token = token; c.failed = false; c.wake(); },
+      'expired-callback': () => { c.token = null; },
+      'error-callback': code => {
+        console.warn('Turnstile error', code);
+        c.failed = true;
+        c.wake();
+        return true;
+      },
+    });
+  }
+
+  // A token for one request. Each works once, so a fresh one is started for
+  // the next attempt. Undefined if Turnstile isn't working.
+  async function takeCaptcha(panelId) {
+    if (!(await captchaLoaded)) return undefined;
+    await drawCaptcha(panelId);
+    const c = captchas[panelId];
+    if (!c.token && !c.failed) {
+      await new Promise(resolve => { c.wake = resolve; setTimeout(resolve, 10000); });
+    }
+    if (c.failed) return undefined;
+    if (!c.token) throw new Error('Please complete the security check, then try again.');
+    const token = c.token;
+    c.token = null;
+    turnstile.reset(c.id);
+    return token;
+  }
+
   // Arriving from a password-reset email also signs the user in, so this page
   // must ask for the new password instead of sending them on to the app.
   const recovering = AUTH_RETURN.type === 'recovery' && !AUTH_RETURN.error;
@@ -10,6 +59,7 @@
   // Respect ?mode=signup link from the landing page
   const mode = new URLSearchParams(window.location.search).get('mode');
   if (mode === 'signup') switchTab('signup');
+  else if (!recovering) drawCaptcha('signin-panel');
 
   if (AUTH_RETURN.error) {
     switchTab('signin');
@@ -61,6 +111,7 @@
     document.getElementById(id).classList.remove('hidden');
     const isTabPanel = id === 'signin-panel' || id === 'signup-panel';
     document.getElementById('auth-tabs').classList.toggle('hidden', !isTabPanel);
+    drawCaptcha(id);
   }
 
   function switchTab(tab) {
@@ -91,6 +142,8 @@
     if (msg.includes('User already registered'))    return 'An account with this email already exists.';
     if (msg.includes('Password should be'))         return 'Password must be at least 8 characters.';
     if (msg.includes('should be different'))        return 'Please choose a password you haven’t used here before.';
+    if (/captcha/i.test(msg))
+      return 'The security check didn’t work. Reload the page and try again, and turn off any ad or script blocker for this site.';
     if (msg.includes('rate limit') || msg.includes('For security purposes'))
       return 'Too many requests. Please wait a few minutes and try again.';
     return msg;
@@ -123,7 +176,8 @@
     try {
       const result = await signIn(
         document.getElementById('signin-email').value,
-        document.getElementById('signin-password').value
+        document.getElementById('signin-password').value,
+        await takeCaptcha('signin-panel')
       );
       await handleSessionRedirect(result.user);
     } catch (err) {
@@ -148,7 +202,7 @@
 
     setLoading(btn, true);
     try {
-      await signUp(email, password, username);
+      await signUp(email, password, username, await takeCaptcha('signup-panel'));
       document.getElementById('verify-email').textContent = email;
       showPanel('verify-panel');
     } catch (err) {
@@ -171,7 +225,7 @@
     if (!email) { showError('forgot-error', 'Please enter your email.'); return; }
     setLoading(btn, true);
     try {
-      await requestPasswordReset(email);
+      await requestPasswordReset(email, await takeCaptcha('forgot-panel'));
       document.getElementById('forgot-sent-email').textContent = email;
       showPanel('forgot-sent-panel');
     } catch (err) {

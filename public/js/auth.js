@@ -32,9 +32,12 @@ const AUTH_RETURN = (() => {
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
 window.sb = sb
 
+// The email calls below take a captchaToken (see auth-page.js). Supabase checks
+// it when CAPTCHA protection is on for the project, and ignores it when it isn't.
+
 // Sign in with email + password.
-async function signIn(email, password) {
-  const { data, error } = await sb.auth.signInWithPassword({ email, password })
+async function signIn(email, password, captchaToken) {
+  const { data, error } = await sb.auth.signInWithPassword({ email, password, options: { captchaToken } })
   if (error) throw error
   return data
 }
@@ -42,13 +45,13 @@ async function signIn(email, password) {
 // Sign up with email + password + username.
 // Checks availability first, then passes username in user metadata so the
 // on_auth_user_created trigger can write it directly to profiles.
-async function signUp(email, password, username) {
+async function signUp(email, password, username, captchaToken) {
   const available = await isUsernameAvailable(username)
   if (!available) throw new Error('Username is already taken.')
   const { data, error } = await sb.auth.signUp({
     email,
     password,
-    options: { data: { username }, emailRedirectTo: window.location.origin + '/auth.html' }
+    options: { data: { username }, emailRedirectTo: window.location.origin + '/auth.html', captchaToken }
   })
   if (error) throw error
   return data
@@ -56,9 +59,10 @@ async function signUp(email, password, username) {
 
 // Email a link for choosing a new password. Succeeds whether or not the
 // address has an account, so it can't be used to find out who has one.
-async function requestPasswordReset(email) {
+async function requestPasswordReset(email, captchaToken) {
   const { error } = await sb.auth.resetPasswordForEmail(email, {
-    redirectTo: window.location.origin + '/auth.html'
+    redirectTo: window.location.origin + '/auth.html',
+    captchaToken
   })
   if (error) throw error
 }

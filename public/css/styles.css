@@ -480,6 +480,9 @@ a.logo { text-decoration: none; }
 .app-footer { padding: 16px 0 24px; font-size: 13px; color: var(--muted); text-align: center; }
 .app-footer a { display: inline-block; padding: 12px 4px; color: var(--color-primary); }
 
+/* Turnstile fills this in; the height is reserved so the button doesn't jump. */
+.captcha { min-height: 65px; margin-bottom: 14px; }
+
 /* Privacy policy and terms */
 .legal { max-width: 720px; padding-top: 32px; padding-bottom: 16px; }
 .legal h1 { font-size: 28px; }
