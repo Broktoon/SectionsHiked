@@ -24,7 +24,8 @@
 
     <header class="app-header">
       <div class="container">
-        <a class="logo" href="/" aria-label="SectionsHiked home"><img src="/images/sectionshiked-logo.svg" alt="" width="63" height="56"><span class="logo-text">SectionsHiked</span></a>
+        <a class="logo" href="/" aria-label="SectionsHiked home"><img src="/images/sectionshiked-logo.svg" alt="" width="82" height="72"><span class="logo-text">SectionsHiked<span class="logo-tagline">Your miles, mapped</span></span></a>
+        <span id="username-label" class="username-label"></span>
         <!-- Trail pages only (see .trail-selector in styles.css) -->
         <div class="trail-selector" id="trail-selector">
           <button class="trail-selector-btn" id="trail-selector-btn" type="button">
@@ -39,7 +40,6 @@
           </div>
         </div>
         <nav class="app-nav">
-          <span id="username-label" class="username-label"></span>
           <button id="settings-btn" class="btn btn-outline btn-sm" type="button"><svg class="btn-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M2 12h3M19 12h3M4.9 19.1l2.2-2.2M16.9 7.1l2.2-2.2"/><circle cx="12" cy="12" r="7"/></svg><span class="btn-text">Settings</span></button>
           <button id="signout-btn" class="btn btn-outline btn-sm" type="button"><svg class="btn-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span class="btn-text">Sign Out</span></button>
         </nav>

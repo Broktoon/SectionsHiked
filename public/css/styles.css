@@ -384,7 +384,8 @@ th {
   border-bottom: 1px solid var(--border);
   padding: 6px 0;
 }
-/* One row: logo, trail selector (trail pages only), username, Settings, Sign Out */
+/* One row: logo, username, trail selector (trail pages only) on the left;
+   Settings and Sign Out on the right */
 .app-header .container {
   display: flex;
   align-items: center;
@@ -396,12 +397,13 @@ th {
   align-items: center;
   gap: 12px;
   margin-left: auto;
-  min-width: 0;
+  flex-shrink: 0;
 }
 .app-nav .btn { flex-shrink: 0; }
 .app-nav .btn-icon { display: none; }
-.app-nav .username-label {
+.app-header .username-label {
   min-width: 0;
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -426,7 +428,6 @@ th {
 @media (max-width: 480px) {
   /* No room beside the trail selector; the dashboard still shows it. */
   #app-shell:has(#map-view:not(.hidden)) .username-label { display: none; }
-  #app-shell:has(#map-view:not(.hidden)) .app-nav { flex-shrink: 0; }
 }
 
 /* ===================================================================
@@ -460,6 +461,23 @@ th {
   font-weight: 700;
   color: var(--color-primary);
   letter-spacing: -0.3px;
+}
+
+.logo-text { line-height: 1.2; }
+.logo-tagline { display: block; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
+/* For small phones, where the header has no room for the tagline */
+.hero-tagline { display: none; margin: -14px 0 24px; font-weight: 600; color: var(--color-primary); }
+.logo img { height: 72px; width: auto; }   /* sets the height of every header */
+@media (max-width: 720px) {
+  .logo img { height: 64px; }
+}
+@media (max-width: 360px) {
+  .logo img { height: 56px; }
+}
+@media (max-width: 400px) {
+  /* The landing page needs the room for its button, and shows the big logo below. */
+  .landing-header:has(.landing-nav) .logo-text { display: none; }
+  .hero-tagline { display: block; }
 }
 
 .landing-nav {
