@@ -41,7 +41,7 @@ const TRAIL_GROUPS = [
 ];
 const trailCategory = t => t.category ?? 'nst';
 
-const DEFAULT_MILE_NOTE = 'Miles are northbound (NOBO) — the same numbers on trail signs and in guidebooks like the AWOL.';
+const DEFAULT_MILE_NOTE = 'Miles are northbound (NOBO) and may differ from trail signs and guidebooks.';
 const DEFAULT_MILE_LABEL = 'Northbound mile';
 
 const STATE_NAMES = {

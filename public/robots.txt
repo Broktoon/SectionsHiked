@@ -33,3 +33,6 @@ Disallow: /
 User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
+
+
+Sitemap: https://sectionshiked.com/sitemap.xml
