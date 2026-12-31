@@ -1,25 +1,6 @@
 {
   "taken": "2026-11-10T04:02:48.045Z",
   "sources": {
-    "at-pasda": {
-      "name": "Appalachian Trail",
-      "count": 4549,
-      "lastEdit": null,
-      "fields": [
-        "ID",
-        "LENGTH",
-        "LENGTH_M",
-        "LENGTH_MI",
-        "NOTES",
-        "OBJECTID",
-        "SOURCE",
-        "SUPPLIER",
-        "Shape",
-        "Shape_Length",
-        "TRAIL_CLUB"
-      ],
-      "length": 11171090
-    },
     "azt-polyline": {
       "name": "Arizona National Scenic Trail Polyline",
       "count": 44,
@@ -973,6 +954,66 @@
         "WebLink"
       ],
       "length": null
+    },
+    "at-anst-centerline": {
+      "name": "Appalachian National Scenic Trail",
+      "count": 3027,
+      "lastEdit": 1797515559886,
+      "fields": [
+        "API",
+        "Acronym",
+        "Alt_Name",
+        "Asset_ID",
+        "Avg_Horz_P",
+        "Avg_Vert_P",
+        "Comments",
+        "Corr_Type",
+        "Create_Date",
+        "Creator",
+        "Data_Dicti",
+        "Datafile",
+        "Descriptio",
+        "Edit_Date",
+        "Editor",
+        "FBMS_ID",
+        "FMSS_LocID",
+        "FMSS_Name",
+        "FMSS_QTY",
+        "Feat_Name",
+        "Filt_Pos",
+        "GFID",
+        "GNSS_3DLen",
+        "GNSS_Lengt",
+        "GPS_Date",
+        "GPS_Time",
+        "GPS_Week",
+        "GlobalID",
+        "Hist_Stat",
+        "In_FMSS",
+        "Length_Ft",
+        "Max_HDOP",
+        "Max_PDOP",
+        "Name",
+        "OB",
+        "OBJECTID",
+        "Publish",
+        "Rcvr_Type",
+        "Reg_Acro",
+        "Region",
+        "Shape__Length",
+        "Shared_Use",
+        "Source",
+        "Status",
+        "Surface",
+        "Trail_Club",
+        "Unfilt_Pos",
+        "Update_Sta",
+        "Version",
+        "Worst_Horz",
+        "Worst_Vert",
+        "Year_Built"
+      ],
+      "length": 4561529.53
     }
   }
 }

@@ -35,6 +35,10 @@
           <h2>Your Trails</h2>
           <button id="dashboard-log-btn" class="btn btn-outline" type="button">Hike Log</button>
         </div>
+        <div id="review-notice" class="review-notice hidden" role="status">
+          <p id="review-notice-text"></p>
+          <button id="review-notice-btn" class="btn btn-primary" type="button">Review</button>
+        </div>
         <div id="trail-groups"></div>
       </div>
     </div>
@@ -231,6 +235,7 @@
   <script src="/js/trails.js"></script>
   <script src="/js/hydrate-points.js"></script>
   <script src="/js/shared-miles.js"></script>
+  <script src="/js/reroutes.js"></script>
   <script src="/js/map.js"></script>
   <script src="/js/hike-log.js"></script>
   <script src="/js/app.js"></script>
@@ -342,6 +347,20 @@
             also counts toward the other, and shows on its map too. Your hikes are still
             stored once; turning this off just hides the shared miles again.
             <span id="setting-share-miles-pairs"></span></span>
+        </span>
+      </label>
+
+      <label class="settings-option" for="setting-review-reroutes">
+        <input type="checkbox" id="setting-review-reroutes">
+        <span class="settings-option-text">
+          <span class="settings-option-title">Handle small trail changes automatically</span>
+          <span class="settings-option-hint">If the official route of a trail changes over time by
+            less than 400 feet, the section you originally logged will be retained (along with your
+            mileage) though the actual GPS points and mapping may change slightly. When larger changes
+            occur, SectionsHiked will initially make the change, but at your next login will ask
+            whether the new route should count toward your progress on that trail. If you turn this
+            option off, SectionsHiked will keep your logged mileage the same though the map will
+            show the new route.</span>
         </span>
       </label>
 

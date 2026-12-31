@@ -69,12 +69,14 @@ public/                          ← everything served to users
                                  ← (editing a hike lives in app.js: it reuses the
                                  ← Map/Form logging flow with the ends pre-placed)
     map.js                       ← Leaflet map setup and trail rendering
+    reroutes.js                  ← trail reroutes: review flow, declined stretches
     shared-miles.js              ← projects hikes onto trails sharing their ground
     trails.js                    ← trail metadata (slugs, names, colors, category)
   trails/
     appalachian-trail/data/
       trail.geojson              ← trail geometry for Leaflet rendering
       points.json                ← interpolated trail points (for click snapping)
+      at_meta.json               ← 15 regions (states + NC-TN); sections[] is empty by design
     arizona-trail/data/
       trail.geojson              ← simplified 2026-08-14 (1.2MB; the 56MB original
                                  ← exceeded Cloudflare's limit)
@@ -113,6 +115,10 @@ public/                          ← everything served to users
     shared-miles.json            ← trails that share ground; read by js/shared-miles.js
   images/co-canal-towpath/       ← C&O logo set: logo.svg (card), PNGs, icon sizes
 
+scripts/                         ← never served; trail builds and release tools
+  resnap-hikes.js                ← re-measures hikes when trail data changes
+  test-resnap-hikes.js           ← its tests
+
 supabase/                        ← never served; database config and migrations
   config.toml
   migrations/                    ← SQL migration files; commit these to git
@@ -150,11 +156,22 @@ hike_segments (
   end_lng         float not null,
   start_mile      float,                  -- optional; from points.json snapping
   end_mile        float,                  -- optional; from points.json snapping
+  hiked_miles     float,                  -- trail miles as walked; see "When trail data changes"
+  axis_version    text,                   -- the trail's dataVersion the miles were measured on
+  review_reason   text,                   -- 'relocated' | 'end-relocated' | 'end-off-trail' | null
+  trail_changes   jsonb,                  -- relocations and corrections; see js/reroutes.js
   hiked_date      date,
   temp_f          integer,
   notes           text,
   flora_fauna     text,
   created_at      timestamptz default now()
+)
+
+-- A hike's old values, one row per re-measure. Users read their own; only a
+-- release writes it.
+hike_segment_revisions (
+  id, segment_id, user_id, revised_at, change_type, from_version, to_version,
+  -- then the old route_id, coordinates, miles, hiked_miles, states, review_reason, trail_changes
 )
 
 badges (
@@ -251,9 +268,11 @@ is the one meta file that is minified and should not be.
 
 ### Migration status
 
-On the canonical schema: AT, AZT, Natchez, IAT, NET, PCT, CDT, NCT, PNT, PHT
-(rebuilt from NPS GIS 2026-10, and `build-pht-data.js` now writes the canonical
-files directly), and the C&O Canal Towpath (built canonical from the start).
+On the canonical schema: AT (rebuilt 2026-12 from the NPS/ATC official
+centerline; `build-at-data.js` writes the canonical files directly), AZT,
+Natchez, IAT, NET, PCT, CDT, NCT, PNT, PHT (rebuilt from NPS GIS 2026-10, and
+`build-pht-data.js` now writes the canonical files directly), and the C&O Canal
+Towpath (built canonical from the start).
 **Legacy, still to migrate: Florida** (uses `axis_mile`, no `route_id`).
 
 `route_kind` is populated on **PHT only** so far. FT, NET and the other
@@ -271,6 +290,68 @@ together, and a future `hikes` parent table needs no backfill).
 route** — the app splits at the junction. One row spanning two routes makes
 `end_mile - start_mile` meaningless and makes `_sliceTrailCoords` fall back to a
 straight line. This is broken today on every alternate-bearing trail.
+
+---
+
+## When trail data changes
+
+Decided by the user 2026-12-29. A hike's **coordinates are facts; its miles are
+positions on one version of our axis**. Every release that changes a trail's
+line or mile axis re-measures the hikes on it.
+
+| Change | Example | What happens to hikes |
+|---|---|---|
+| Moved a little (within 400ft) | better GPS, a shifted tread | position re-measured silently; miles hiked stay as logged |
+| Relocated (more than 400ft) | roadwalk replaced by new trail | stays credited; miles hiked stay as logged; the hiker is asked |
+| Our data was wrong | the 2026-12 AT axis fix | re-measured, miles hiked included |
+
+- **A relocated stretch stays credited.** Hike the old 5 miles, and the 7 that
+  replace them count toward progress. `hiked_miles` stays 5. Progress reads the
+  mile span; anything describing a hike reads `hiked_miles` (`hikedMiles()`).
+- **Partly hiked relocations keep their share** (2 of the old 5 miles is 40% of
+  the new 7), and the hike gets a `review_reason`. Never snap such an end to the
+  nearest point: that can be miles off along the trail.
+- **The hiker can decline a relocated stretch** ("No, don't count it"), and
+  change their mind. The choice is `credited` on the entry in `trail_changes`;
+  `creditedPieces()` leaves a declined stretch out of progress, the map and
+  shared miles. The hike's own miles are never edited.
+- **One setting, `review_major_reroutes`** ("Handle small trail
+  changes automatically", a yes/no checkbox by user decision 2026-12-30,
+  default on). On: a dashboard notice asks about hikes with a `review_reason`,
+  and the Hike Log marks them "Needs review". Off: nothing is asked, the new
+  route counts, and the hike only states that it was rerouted. **The settings
+  text states the 400ft rule and that logged mileage
+  never changes; keep it true.** The app reads it at display time (`js/reroutes.js`); the
+  script records the same thing for everyone, so it can be flipped any time.
+  Small moves never ask, whatever the setting.
+- **An extension that replaces nothing** starts unhiked for everyone.
+- **Badges are never removed.** Earned is earned.
+- **The script cannot tell a trail move from a data error.** You say which, with
+  `--update` or `--correction`. It refuses `--update` when the new axis runs
+  backwards against the old one, which only a data error does.
+
+400ft is one firm line, chosen by the user 2026-12-30. It has not met a real
+relocation yet.
+
+### Release steps
+
+1. Rebuild the trail, and change its `dataVersion` in `trails.js` with it.
+2. Before committing: `node scripts/resnap-hikes.js --trail <id> --update` (or
+   `--correction`). It compares the working tree with `HEAD`, reports every
+   hike, and writes SQL to `scripts/out/` (gitignored: it holds users'
+   coordinates). It never applies anything. After a commit, add `--from <ref>`.
+3. With the user's approval, apply the SQL, then push straight after.
+4. `node scripts/resnap-hikes.js --check` audits every hike on every trail. It
+   also catches hikes logged from a browser still holding the old data. Repeat
+   from step 2 with `--from` if it finds any.
+
+`node scripts/test-resnap-hikes.js` tests the rules on made-up trails.
+
+### At the first real relocation
+
+- Drawing the retired route on the map, marked "rerouted since you hiked it",
+  from a small per-trail file of retired stretches. Git has every old line.
+- Checking the review flow against it. It has only met made-up ones.
 
 ---
 
@@ -293,7 +374,7 @@ Two ways to log a hiked segment, both saving to the same `hike_segments` table:
 **Mobile map conflict:** Leaflet tap-to-select and pinch-to-zoom conflict on mobile. Resolve with an explicit mode toggle ("Navigate" vs. "Select") that disables map pan/zoom while in selection mode.
 
 ### Click-to-Trail Snapping
-When a user clicks the map, find the nearest point in `points.json` (haversine distance). The snapping resolution varies by trail (AT 5mi, IAT 0.5mi, PHT 0.1mi). Coarser trails may need UX affordance for users to pick nearby segments.
+When a user clicks the map, find the nearest point in `points.json` (haversine distance). The snapping resolution varies by trail (AT 0.1mi, IAT 0.5mi, PHT 0.05mi, C&O 0.01mi). Coarser trails may need UX affordance for users to pick nearby segments.
 
 ### Trail Colors
 Use `#4a7c59` (forest green) as the primary trail color — distinct from TrailTemps' `#e06060` (red). Hiked sections: `#2ecc71` (bright green). Unhiked: `#4a7c59` at reduced opacity.
@@ -304,7 +385,7 @@ Use `#4a7c59` (forest green) as the primary trail color — distinct from TrailT
 
 | Trail | File | Notes |
 |-------|------|-------|
-| Appalachian | `trail.geojson`, `points.json` | OK |
+| Appalachian | `trail.geojson`, `points.json`, `at_meta.json` | Rebuilt 2026-12-29 from the NPS/ATC **Official Centerline** (`ANST_Centerline`) via `scripts/build-at-data.js`. **2162.12mi measured**, 21,623 points at **0.1mi**, 15 regions (14 states + `NC-TN`), **0 sections**, one spine, `route_id: "main"`. Mile axis is measured, **never stretched** to ATC's 2197.9 (user decision). Elevation on every point from USGS 3DEP (gain 452,299ft vs ATC's ~464,500). Replaces a 2026-04 PASDA build whose axis was **scrambled from mile ~270 to ~1990** — points sat on the trail but at the wrong miles, up to ~15mi off, so the points summed to 4,865 ground miles and 1.08M ft of climb. See "AT: the official centerline rebuild" below |
 | Arizona | `trail.geojson`, `points.json` | `trail.geojson` simplified 2026-08-14 to 1.2MB (the 56MB original exceeded Cloudflare's limit) |
 | Continental Divide | `trail.geojson`, `points.json`, `cdt_meta.json` | Rebuilt 2026-09 from CDTC's official GIS via `scripts/build-cdt-data.js`. **3039.98mi**, 6523 points at **0.5mi**, 5 regions, 126 sections. Mile axis is CDTC's *Half_Mile_Markers* layer; sections and regions come from its *2026_CDT_Trail_Sections_view*. Replaces a 2019 USFS snapshot whose only structure was four latitude bands — those put **260mi of Idaho/Montana border ridge under `state: "WY"`** and never emitted `ID` at all. The old build also inverted **RMNP**: its layer had only the western bypass connector, so the axis ran along the bypass and the real route through the park was a 40mi "alternate". CDTC's Primary Route goes through the park; the 4.4mi **Tonahutu Creek Route** is the alternate. 5 alternates, 2 official (`tonahutu`, `chief-mtn`) and 3 from OSM (`gila`, `anaconda`, `spotted-bear`, tagged `official: false`) — see the alternates section below |
 | Florida | `trails.geojson`, `points.json` | Note: plural filename |
@@ -315,6 +396,70 @@ Use `#4a7c59` (forest green) as the primary trail color — distinct from TrailT
 | Pacific Crest | `trail.geojson`, `points.json`, `pct_meta.json` | Rebuilt 2026-09 from PCTA's own GIS via `scripts/build-pct-data.js`. **2655.66mi**, 5313 points at **0.5mi**, 6 regions, 29 letter sections. Mile axis is PCTA's *PCT Mile Markers 2026* layer — the old axis was a simplified line rescaled to an assumed 2653.0 and drifted up to 7mi (worst miles 250–750). **PCTA's letter sections do not follow state lines**: CA Section R runs ~27mi into Oregon, so `state` is computed independently, never from the section prefix. One spine, no alternates, no gaps |
 | Pacific Northwest | `trail.geojson`, `points.json`, `pnt_meta.json` | Rebuilt 2026-09 from the USFS Region 6 centerline via `scripts/build-pnt-data.js`. **1210.95mi**, 2423 points at **0.5mi**, 5 regions, **0 sections**. The old axis was the one inherited axis that was *not* wrong — measured, never rescaled, and cleared to within 0.012mi. It was rebuilt because **the Puget Sound ferry was counted as hiking miles**: the old splitter cut the line at its largest coordinate jump, mid-channel, so 4.87mi was drawn as ferry and **0.93mi of open water stayed solid trail**, both on the axis. The ferry now comes from the source attribute, is drawn dashed with `route_id: "roadwalk"` (non-hikeable sense), and carries no mileage. Roadwalk is ~38% of the trail, hikeable and counted — `route_type: "roadwalk"`, dashed. 17.7mi of `route_type: "cross-country"`. GeoJSON 3.7MB → 0.8MB. See "PNT has no placeable sections" and "The PNT ferry" below |
 | Potomac Heritage | `trail.geojson`, `points.json`, `pht_meta.json` | Rebuilt 2026-10 from the NPS POHE Trail Centerline via `scripts/build-pht-data.js`. **529.14mi** spine, 8486 points at **0.1mi**, 9 regions (5 on the spine), **0 sections**, 1 alternate, 202 side routes. Spine runs Laurel Ridge PA -> GAP -> C&O Canal -> Washington DC by the **City Park route** (Civil War Defenses / Fort Circle, a change from what TrailTemps shipped) -> Southern Maryland -> Point Lookout MD. First trail to carry **`route_kind`** - 299.81mi of disconnected Virginia network is `side`, the 7.24mi DC River Trail is `alternate`. Replaces a legacy pair whose axis was unusable: **34% of its points had no `mile` at all** (`on_spine: false`), Southern Maryland doubled back on itself (mile 23.5 and 210.5 were the same ground) and then jumped **54.3mi** in a straight line to reach DC, and both DC branches were tagged as alternates so the main axis had a 12.3mi hole. Point spacing is finer than every other rebuild **on purpose** - see the build header. Roadwalk is ~31% of the spine, hikeable and counted. The Youghiogheny paddle route (18.55mi) is drawn but carries no mileage, like the PNT ferry. See the PHT sections below |
+
+### AT: the official centerline rebuild
+
+**Source.** NPS APPA / ATC, "Appalachian National Scenic Trail - Official
+Centerline", `services1.arcgis.com/fBc8EJBxQRMcHlei/.../ANST_Centerline/FeatureServer/0`.
+3,027 features, every one `Status: "Official A.T. Route"`, ~689k vertices
+(one per ~17ft). It is actively maintained — the layer was edited 2026-12-17 —
+and the weekly source check watches it as `at-anst-centerline`. The old PASDA
+layer it replaces covered ~2,104mi with ~86mi of gaps and has no edit date.
+
+**Assembly is exact endpoint chaining from Springer.** The parts meet end to
+end: all but 7 joins are exact, the largest is 12.2ft, and the chain ends 55ft
+from Baxter Peak. Two zero-length parts are left over. The build stops rather
+than bridge any join over 50ft, so a future upstream gap fails loudly instead
+of becoming a straight line.
+
+**Measured 2162.12mi; ATC publishes 2197.9 (2026). The axis is not stretched.**
+Each feature's geometry matches its own `Length_Ft` (median ratio 1.002), so
+the measurement is sound. The `Length_Ft` total (2183.42) is inflated by a few
+features whose stored lengths predate a re-route (OID 3069 claims 1.83mi and
+measures 0.08). The remaining ~1.6% is small-scale tread wiggle and slope that
+a GPS centerline smooths away. It accrues along the trail, so guidebook miles
+read progressively higher than ours northbound (Katahdin: 2162.12 here, 2197.9
+in ATC's count). Not yet checked landmark by landmark against an ATC table. Scaling to 2197.9 was rejected: that is
+the rescaled-axis bug class that drifted the PCT 7mi.
+
+**Regions are the state drop-down, and a point's `state` is its region id.**
+`region_from: "state"`, `sec_mile_from: "region"`. Decided by the user
+2026-12-29:
+
+| region | miles | rule |
+|---|---|---|
+| `NC` | 77.3–173.8 | Bly Gap to Doe Knob, NC only |
+| **`NC-TN`** | 173.9–399.7 | first to last NC/TN crossing, Doe Knob to Doll Flats: 861 crossings in 225.8mi |
+| `TN` | 399.8–464.9 | Doll Flats to Damascus |
+| `VA` | 465–1004.6 | **includes Peters Mountain** (mile 640.8–650.7, 56 VA/WV crossings), assigned VA |
+| `WV` | 1004.7–1022.6 | **Bluemont to Harpers Ferry** (85 VA/WV crossings), assigned WV, through to the Potomac |
+
+Every other border is crossed once, apart from two short weaves that take the
+state the trail is already in (`ABSORB_MI` = 3): NJ/NY at mile 1341.9–1342.8
+stays NJ, and CT/NY at 1452.1–1454.0 stays CT. Bly Gap is a single crossing on
+this line. 169 points outside NC-TN carry a region other than the polygon they
+sit in; that is intended. Crossings are counted at 0.01mi samples against
+TIGERweb polygons, so "861" is a measure of the weave, not a survey count.
+
+**No sections.** `section_id`/`section_name` stay null, as on the NCT and PNT.
+The old 16 sections were invented, with wrong region ids. If a scheme is ever
+wanted, the official candidate is NPS `APPA_Trail_Club_Sections` (30 club
+polygons, edited 2025-10).
+
+**Elevation** is 3DEP via the ImageServer's `getSamples`, 400 points a request.
+It returns the same rasters as the per-point EPQS service, which ran at ~70
+points a minute (~5 hours for this trail). It is cached by coordinate in the
+committed `scripts/cache/at_elevations_3dep.json`. The server sometimes returns
+an HTML error page; rerunning picks up where the cache stopped. The values pass
+summit checks (Springer 3777 vs 3782, Katahdin 5265 vs 5268).
+
+**Hikes logged before the rebuild were re-measured** as a data correction on
+2026-12-29: 4 rows, one of which had read 25mi for a 6.3mi hike. Any logged
+before the new data deployed will show up in `resnap-hikes.js --check`.
+
+**Retired:** `update-at-states.js` and `generate-at-points.js` refuse to run.
+`scripts/cache/at_pasda_raw.json` and `at_elevations.json` belong to the old
+build.
 
 ### PHT: the spine is routed through NPS's waypoints, not by shortest path
 

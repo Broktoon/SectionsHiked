@@ -1,615 +1,591 @@
 #!/usr/bin/env node
-// ============================================================================
-// OUTDATED (2026-11-12): do not run without updating the output stage first.
-//
-// This script writes the OLD 17-field points.json. The shipped
-// public/trails/appalachian-trail/data/points.json was converted in place
-// by scripts/slim-trail.js to the canonical slim records (lat, lon, mile,
-// route_id + optional trail_elev, route_type, state), with id, sec_mile,
-// section and region rebuilt at load from the hydrate block in its
-// *_meta.json. Re-running this unchanged overwrites both files in the old
-// shape and silently undoes that migration (and drops the hydrate block,
-// per-route sec_mile_scale / id_from settings and boundary: "next").
-//
-// Cheapest fix when this trail's source is next pulled: write the old shape
-// to a temp dir, then run slim-trail.js on it and verify with
-// verify-schema-roundtrip.js. build-pht-data.js Stage 10 is the model for
-// writing canonical files directly (with route-id pinning).
-// ============================================================================
 /**
- * build-at-data.js
+ * build-at-data.js - Appalachian Trail, rebuilt from the NPS/ATC official centerline.
  *
- * Builds authoritative trail.geojson and points.json for the Appalachian Trail.
+ * Writes the canonical files directly (no slim-trail.js pass needed):
+ *   public/trails/appalachian-trail/data/points.json   minified, 7-field records
+ *   public/trails/appalachian-trail/data/trail.geojson minified, one LineString
+ *   public/trails/appalachian-trail/data/at_meta.json  pretty, regions + hydrate block
  *
- * Data sources:
- *   - Trail geometry: PASDA/ATC GPS survey data via Penn State ArcGIS FeatureServer
- *     (4,549 GPS-surveyed segments from the Appalachian Trail Conservancy)
- *   - Mile markers: existing points.json anchor points (5-mile intervals, official AT miles)
- *     — both datasets are from ATC GPS surveys so they align well
- *   - Elevation: USGS 3DEP via Elevation Point Query Service (lidar-derived where available)
+ * Sources
+ *   Geometry   NPS APPA / ATC "Appalachian National Scenic Trail - Official
+ *              Centerline", ANST_Centerline/FeatureServer/0. Every feature is
+ *              Status "Official A.T. Route"; the parts meet end to end, so the
+ *              route is assembled by exact endpoint chaining from Springer.
+ *   States     US Census TIGERweb State_County layer 0.
+ *   Elevation  USGS 3DEP (3DEPElevation ImageServer getSamples, 400 points a
+ *              request; EPQS as fallback), cached by coordinate so a re-run
+ *              with unchanged geometry needs no network for elevation.
  *
- * Outputs:
- *   - public/trails/appalachian-trail/data/trail.geojson   (replaces simplified/broken version)
- *   - public/trails/appalachian-trail/data/points.json     (0.1-mile intervals, with elevation)
+ * The mile axis is MEASURED along the centerline (haversine over every vertex)
+ * and never scaled to ATC's published total. Scaling a line to an official
+ * figure misplaces every intermediate mile (that is how the PCT drifted 7mi).
+ * OFFICIAL_MILES is printed beside the measured total so the difference stays
+ * visible; it is not used to compute anything.
  *
- * Intermediate files (safe to delete after success):
- *   - scripts/cache/at_pasda_raw.json      (cached PASDA download — skip re-download on re-run)
- *   - .../data/points_checkpoint.json      (elevation fetch progress — auto-deleted on success)
- *   - .../data/points_backup.json          (backup of original points.json)
- *   - .../data/trail_backup.geojson        (backup of original trail.geojson)
+ * Regions are the drop-down "states". They tile the axis in trail order:
+ *   - NC-TN is one region from the first to the last NC/TN border crossing
+ *     (Doe Knob to Doll Flats): the trail weaves along that line for ~210mi.
+ *   - The two Virginia/West Virginia border runs are assigned whole, by the
+ *     user's decision (2026-12-29): Peters Mountain to VA, Bluemont to Harpers
+ *     Ferry to WV.
+ *   - Any other excursion into a neighbouring state shorter than ABSORB_MI
+ *     (Bly Gap GA/NC, NJ/NY near Greenwood Lake, CT/NY near Schaghticoke)
+ *     takes the state the trail is already in.
+ * A point's `state` IS its region id, so every app's state drop-down shows
+ * the regions. There are no sections (section_id/name stay null, sec_mile is
+ * region-local), as on the NCT and PNT.
  *
- * Run:   node scripts/build-at-data.js
- * Resume: re-run after interruption — PASDA download and elevation checkpoint are preserved.
+ * Run:  node scripts/build-at-data.js            (uses caches where present)
+ *       node scripts/build-at-data.js --refetch  (re-download the centerline)
+ *       node scripts/build-at-data.js --dry      (stages 1-5 only; writes nothing)
+ *
+ * Replaces the 2026-04 PASDA build, whose 5-mile anchor mapping scrambled the
+ * axis between miles ~270 and ~1990 (see CLAUDE.md, Appalachian notes).
  */
+'use strict';
 
-const fs   = require('fs');
+const fs = require('fs');
 const path = require('path');
-const https = require('https');
 
-// ─── Paths ────────────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------- config
 
-const DATA_DIR     = path.join(__dirname, '../public/trails/appalachian-trail/data');
-const CACHE_DIR    = path.join(__dirname, 'cache');
-const PASDA_CACHE  = path.join(CACHE_DIR, 'at_pasda_raw.json');
-const ELEV_CACHE   = path.join(CACHE_DIR, 'at_elevations.json');
-const ANCHORS_PATH = path.join(DATA_DIR, 'points.json');
-const GEOJSON_OUT  = path.join(DATA_DIR, 'trail.geojson');
-const POINTS_OUT   = path.join(DATA_DIR, 'points.json');
-const GEOJSON_BAK  = path.join(DATA_DIR, 'trail_backup.geojson');
-const POINTS_BAK   = path.join(DATA_DIR, 'points_backup.json');
-const CHECKPOINT   = path.join(DATA_DIR, 'points_checkpoint.json');
+const DATA_DIR = path.join(__dirname, '..', 'public', 'trails', 'appalachian-trail', 'data');
+const CACHE = path.join(__dirname, 'cache');
+const SRC_CACHE = path.join(CACHE, 'at_anst_centerline.json');
+const STATES_CACHE = path.join(CACHE, 'census_states_at.geojson');
+const ELEV_CACHE = path.join(CACHE, 'at_elevations_3dep.json');
 
-// ─── Config ───────────────────────────────────────────────────────────────────
+const SRC_URL = 'https://services1.arcgis.com/fBc8EJBxQRMcHlei/ArcGIS/rest/services/ANST_Centerline/FeatureServer/0';
+const TIGER_URL = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/0';
 
-const PASDA_URL    = 'https://mapservices.pasda.psu.edu/server/rest/services/pasda/AppalachianTrail/MapServer/0';
-const BATCH_SIZE   = 1000;
-const INTERVAL_MI  = 0.1;
-const CONCURRENCY  = 20;
-const MAX_RETRIES  = 5;
-const RETRY_BASE   = 2000;   // ms; multiplied by attempt number
-const REQ_TIMEOUT  = 15000;  // ms
-const CHKPT_EVERY  = 500;    // save checkpoint every N elevations
+const SPACING = 0.1;           // miles between points
+const MILE_DP = 1;             // mile decimals; the terminal point keeps 2
+const ELEVATION = 'required';  // every point carries trail_elev (see build-pht-data.js)
+const JOIN_MAX_FT = 50;        // largest endpoint gap the chainer may step across
+const ZONE_GAP_MI = 3;         // crossings of one border closer than this are one zone
+const ABSORB_MI = 3;           // shorter one-state runs take the surrounding state
+const SIMPLIFY_M = 5;          // Douglas-Peucker tolerance for the drawn line
+const OFFICIAL_MILES = 2197.9; // ATC, 2026 official length - reported, never fitted
 
-// Anchor state boundaries derived from original points.json (midpoints between states)
-const STATE_BOUNDS = [
-    { state: 'GA', max:   77.5 },
-    { state: 'NC', max:  177.5 },
-    { state: 'TN', max:  457.5 },
-    { state: 'VA', max: 1017.5 },
-    { state: 'MD', max: 1057.5 },
-    { state: 'PA', max: 1287.5 },
-    { state: 'NJ', max: 1357.5 },
-    { state: 'NY', max: 1447.5 },
-    { state: 'CT', max: 1497.5 },
-    { state: 'MA', max: 1587.5 },
-    { state: 'VT', max: 1737.5 },
-    { state: 'NH', max: 1897.5 },
-    { state: 'ME', max: Infinity },
+const SPRINGER = [-84.19385, 34.62665];  // [lon, lat]
+const KATAHDIN = [-68.92130, 45.90440];  // Baxter Peak
+
+const STATES = ['GA', 'NC', 'TN', 'VA', 'WV', 'MD', 'PA', 'NJ', 'NY', 'CT', 'MA', 'VT', 'NH', 'ME'];
+
+// Border zones that are assigned whole. `pair` is the two states sorted.
+// `lat` picks one of several zones on the same pair. Everything not listed
+// here is resolved by ABSORB_MI.
+const BORDER_ZONES = [
+  { pair: 'NC/TN', assign: 'NC-TN', label: 'Doe Knob to Doll Flats' },
+  { pair: 'VA/WV', latMax: 38, assign: 'VA', label: 'Peters Mountain' },
+  { pair: 'VA/WV', latMin: 38, assign: 'WV', label: 'Bluemont to Harpers Ferry' },
 ];
 
-// ─── Utilities ────────────────────────────────────────────────────────────────
+const REGION_NAMES = {
+  GA: 'Georgia', NC: 'North Carolina', 'NC-TN': 'North Carolina / Tennessee',
+  TN: 'Tennessee', VA: 'Virginia', WV: 'West Virginia', MD: 'Maryland',
+  PA: 'Pennsylvania', NJ: 'New Jersey', NY: 'New York', CT: 'Connecticut',
+  MA: 'Massachusetts', VT: 'Vermont', NH: 'New Hampshire', ME: 'Maine',
+};
 
-const R = 3958.8; // Earth radius in miles
+// Reference elevations (ft) for a sanity check of the 3DEP lookups.
+const SUMMITS = [
+  ['Springer Mountain', 34.6266, -84.1938, 3782],
+  ['Clingmans Dome', 35.5628, -83.4985, 6643],
+  ['Mount Greylock', 42.6375, -73.1661, 3491],
+  ['Mount Washington', 44.2706, -71.3033, 6288],
+  ['Katahdin (Baxter Peak)', 45.9044, -68.9213, 5268],
+];
 
-function haversine(lat1, lon1, lat2, lon2) {
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = Math.sin(dLat / 2) ** 2 +
-              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-              Math.sin(dLon / 2) ** 2;
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+// ---------------------------------------------------------------- geometry
+
+const R_MI = 3958.8;
+const RAD = Math.PI / 180;
+const FT = 5280;
+
+function hav(a, b) { // [lon, lat]
+  const x = Math.sin((b[1] - a[1]) * RAD / 2) ** 2
+    + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin((b[0] - a[0]) * RAD / 2) ** 2;
+  return 2 * R_MI * Math.asin(Math.sqrt(x));
 }
 
-function coordDist([lon1, lat1], [lon2, lat2]) {
-    return haversine(lat1, lon1, lat2, lon2);
-}
-
-function getState(mile) {
-    return STATE_BOUNDS.find(b => mile <= b.max).state;
-}
-
-function sleep(ms) {
-    return new Promise(r => setTimeout(r, ms));
-}
-
-function fmt(n) { return n.toLocaleString(); }
-
-// ─── PASDA download ───────────────────────────────────────────────────────────
-
-function fetchJson(url) {
-    return new Promise((resolve, reject) => {
-        const req = https.get(url, res => {
-            const chunks = [];
-            res.on('data', c => chunks.push(c));
-            res.on('end', () => {
-                try { resolve(JSON.parse(Buffer.concat(chunks).toString())); }
-                catch (e) { reject(new Error(`JSON parse error: ${e.message}`)); }
-            });
-        });
-        req.setTimeout(60000, () => req.destroy(new Error('timeout')));
-        req.on('error', reject);
-    });
-}
-
-async function downloadPasdaSegments() {
-    if (fs.existsSync(PASDA_CACHE)) {
-        console.log(`  Using cached PASDA data: ${PASDA_CACHE}`);
-        return JSON.parse(fs.readFileSync(PASDA_CACHE));
+// Douglas-Peucker on a local equirectangular projection, tolerance in metres.
+function simplify(coords, tolM) {
+  const lat0 = coords[Math.floor(coords.length / 2)][1] * RAD;
+  const M = 6371008.8 * RAD;
+  const xy = coords.map(([x, y]) => [x * M * Math.cos(lat0), y * M]);
+  const keep = new Uint8Array(coords.length);
+  keep[0] = keep[coords.length - 1] = 1;
+  const stack = [[0, coords.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const [ax, ay] = xy[a], [bx, by] = xy[b];
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    let worst = -1, wi = -1;
+    for (let i = a + 1; i < b; i++) {
+      const [px, py] = xy[i];
+      let t = L2 ? ((px - ax) * dx + (py - ay) * dy) / L2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const ex = ax + t * dx - px, ey = ay + t * dy - py;
+      const d = ex * ex + ey * ey;
+      if (d > worst) { worst = d; wi = i; }
     }
-
-    if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
-
-    console.log('  Downloading PASDA/ATC GPS segments...');
-    const allFeatures = [];
-    let offset = 0;
-
-    while (true) {
-        const url = `${PASDA_URL}/query?where=1%3D1` +
-            `&outFields=OBJECTID%2CLENGTH_MI` +
-            `&returnGeometry=true&geometryPrecision=6` +
-            `&f=geojson&orderByFields=OBJECTID` +
-            `&resultRecordCount=${BATCH_SIZE}&resultOffset=${offset}`;
-
-        process.stdout.write(`\r    Fetched ${fmt(allFeatures.length)} segments...`);
-        const data = await fetchJson(url);
-
-        if (!data.features || data.features.length === 0) break;
-        allFeatures.push(...data.features);
-        offset += data.features.length;
-
-        if (data.features.length < BATCH_SIZE) break; // last page
-    }
-
-    console.log(`\r    Downloaded ${fmt(allFeatures.length)} segments          `);
-    fs.writeFileSync(PASDA_CACHE, JSON.stringify(allFeatures));
-    return allFeatures;
+    if (wi >= 0 && worst > tolM * tolM) { keep[wi] = 1; stack.push([a, wi], [wi, b]); }
+  }
+  return coords.filter((_, i) => keep[i]);
 }
 
-// ─── Stitch segments ──────────────────────────────────────────────────────────
-
-// Join PASDA segments into an ordered coordinate array using greedy
-// nearest-neighbor endpoint matching. OBJECTID order is NOT reliable —
-// segments are organized per trail club submission, not geographic order.
-//
-// Algorithm:
-//   1. Seed from the southernmost segment (Springer Mountain, GA).
-//   2. Repeatedly find the unvisited segment whose nearest endpoint is closest
-//      to the current trail end; flip if needed; append.
-//   3. When no unvisited segment is within GAP_THRESHOLD_MI, start a new run.
-//      (Genuine gaps exist between some trail club sections.)
-function stitchSegments(features) {
-    const GAP_THRESHOLD_MI = 2.0; // max gap to bridge before starting a new run
-
-    // Normalize each feature to { start, end, coords } for fast lookup
-    const segs = features.map(f => {
-        const raw = f.geometry.coordinates;
-        const coords = f.geometry.type === 'MultiLineString' ? raw.flat() : raw;
-        return { coords, used: false };
-    }).filter(s => s.coords && s.coords.length >= 2);
-
-    // Seed: find the segment closest to Springer Mountain (AT southern terminus)
-    const SPRINGER = [-84.19388, 34.62677]; // [lon, lat]
-    let bestSeedDist = Infinity, seedIdx = 0;
-    for (let i = 0; i < segs.length; i++) {
-        const s = segs[i];
-        const d = Math.min(
-            coordDist(SPRINGER, s.coords[0]),
-            coordDist(SPRINGER, s.coords[s.coords.length - 1])
-        );
-        if (d < bestSeedDist) { bestSeedDist = d; seedIdx = i; }
+// Perpendicular distance (mi) from p to the nearest segment of a line, using a
+// grid over segment bounding boxes so 20k queries over 100k segments is quick.
+function lineIndex(coords) {
+  const cell = 0.01, grid = new Map();
+  const key = (x, y) => x + ',' + y;
+  for (let i = 1; i < coords.length; i++) {
+    const [ax, ay] = coords[i - 1], [bx, by] = coords[i];
+    for (let gx = Math.floor(Math.min(ax, bx) / cell); gx <= Math.floor(Math.max(ax, bx) / cell); gx++) {
+      for (let gy = Math.floor(Math.min(ay, by) / cell); gy <= Math.floor(Math.max(ay, by) / cell); gy++) {
+        const k = key(gx, gy);
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(i);
+      }
     }
-
-    const runs = [];
-    let currentRun = [];
-    let currentEnd = null;
-
-    // Build a flat array of { seg, endpointCoord, isEnd } for fast scanning
-    // We rebuild this view each step (fine for n=4549)
-    function appendSeg(seg, flipped) {
-        const c = flipped ? [...seg.coords].reverse() : seg.coords;
-        const start = currentRun.length === 0 ? 0 : 1; // skip duplicate junction point
-        for (let i = start; i < c.length; i++) {
-            currentRun.push(c[i]);
-        }
-        currentEnd = currentRun[currentRun.length - 1];
-        seg.used = true;
+  }
+  return function dist(p) {
+    const gx = Math.floor(p[0] / cell), gy = Math.floor(p[1] / cell);
+    let best = Infinity;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      for (const i of grid.get(key(gx + dx, gy + dy)) || []) {
+        const a = coords[i - 1], b = coords[i];
+        const k = Math.cos(p[1] * RAD);
+        const ax = (a[0] - p[0]) * k, ay = a[1] - p[1], bx = (b[0] - p[0]) * k, by = b[1] - p[1];
+        const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
+        let t = L2 ? -(ax * vx + ay * vy) / L2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        const ex = ax + t * vx, ey = ay + t * vy;
+        const d = Math.sqrt(ex * ex + ey * ey) * RAD * R_MI;
+        if (d < best) best = d;
+      }
     }
-
-    // Seed the first segment
-    const seed = segs[seedIdx];
-    const seedFlipped = coordDist(SPRINGER, seed.coords[seed.coords.length - 1]) <
-                        coordDist(SPRINGER, seed.coords[0]);
-    appendSeg(seed, seedFlipped);
-
-    const total = segs.length;
-    let placed = 1;
-
-    while (placed < total) {
-        // Find nearest unused segment endpoint to currentEnd
-        let bestDist = Infinity, bestIdx = -1, bestFlip = false;
-
-        for (let i = 0; i < segs.length; i++) {
-            if (segs[i].used) continue;
-            const s = segs[i].coords;
-            const dStart = coordDist(currentEnd, s[0]);
-            const dEnd   = coordDist(currentEnd, s[s.length - 1]);
-            if (dStart < bestDist) { bestDist = dStart; bestIdx = i; bestFlip = false; }
-            if (dEnd   < bestDist) { bestDist = dEnd;   bestIdx = i; bestFlip = true;  }
-        }
-
-        if (bestDist <= GAP_THRESHOLD_MI) {
-            appendSeg(segs[bestIdx], bestFlip);
-        } else {
-            // Gap too large — save current run, start fresh
-            if (currentRun.length >= 2) runs.push(currentRun);
-            currentRun = [];
-            currentEnd = null;
-            // Seed next run from the nearest unused segment (global search)
-            appendSeg(segs[bestIdx], bestFlip);
-        }
-        placed++;
-
-        if (placed % 500 === 0) {
-            process.stdout.write(`\r  Stitched ${placed}/${total} segments...`);
-        }
-    }
-
-    if (currentRun.length >= 2) runs.push(currentRun);
-    process.stdout.write('\r');
-    return runs;
+    return best;
+  };
 }
 
-// ─── Write trail.geojson ──────────────────────────────────────────────────────
+// ---------------------------------------------------------------- states
 
-function writeTrailGeoJson(runs) {
-    const totalCoords = runs.reduce((s, r) => s + r.length, 0);
-    console.log(`  Runs: ${runs.length} | Total coordinates: ${fmt(totalCoords)}`);
-
-    const geojson = {
-        type: 'FeatureCollection',
-        features: [{
-            type: 'Feature',
-            properties: {
-                name: 'Appalachian Trail',
-                source: 'PASDA/ATC GPS Survey via Penn State ArcGIS FeatureServer',
-            },
-            geometry: {
-                type: 'MultiLineString',
-                coordinates: runs,
-            },
-        }],
-    };
-
-    if (fs.existsSync(GEOJSON_OUT)) {
-        fs.copyFileSync(GEOJSON_OUT, GEOJSON_BAK);
-        console.log('  Backed up original trail.geojson → trail_backup.geojson');
+function makeStateLookup(fc) {
+  const polys = fc.features.map(f => {
+    const rings = f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates.flat();
+    const b = [180, 90, -180, -90];
+    for (const r of rings) for (const [x, y] of r) {
+      b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y);
+      b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
     }
-
-    fs.writeFileSync(GEOJSON_OUT, JSON.stringify(geojson));
-    const sizeMB = (fs.statSync(GEOJSON_OUT).size / 1024 / 1024).toFixed(2);
-    console.log(`  Written: trail.geojson (${sizeMB} MB)`);
+    return { s: f.properties.STUSAB, rings, b };
+  });
+  const inRing = (x, y, r) => {
+    let c = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, yi] = r[i], [xj, yj] = r[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  return function stateOf([x, y]) {
+    for (const p of polys) {
+      if (x < p.b[0] || x > p.b[2] || y < p.b[1] || y > p.b[3]) continue;
+      let c = false;
+      for (const r of p.rings) if (inRing(x, y, r)) c = !c;
+      if (c) return p.s;
+    }
+    return null;
+  };
 }
 
-// ─── Point generation ─────────────────────────────────────────────────────────
+// ---------------------------------------------------------------- network
 
-// Flatten all runs into one coordinate array for distance-based operations.
-// Uses a loop instead of spread to avoid V8's call stack limit when runs are large.
-function flattenRuns(runs) {
-    const coords = [];
-    for (const run of runs) {
-        if (coords.length > 0) {
-            coords.push(null); // gap marker — prevents measuring distance across runs
-        }
-        for (let i = 0; i < run.length; i++) {
-            coords.push(run[i]);
-        }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function getJson(url, tries = 5) {
+  for (let a = 1; ; a++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(60000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
+      if (j.error) throw new Error(JSON.stringify(j.error));
+      return j;
+    } catch (e) {
+      if (a >= tries) throw new Error(`${url.slice(0, 120)}: ${e.message}`);
+      await sleep(2000 * a);
     }
-    return coords;
+  }
 }
 
-// Global nearest-coord search — scans all coords, no forward constraint.
-// The constrained search failed because run 0 has local zigzags from the
-// greedy stitcher, so some GPS coords appear at earlier array indices than
-// expected for NOBO-ordered anchors.
-function findNearestGlobal(coords, lat, lon) {
-    let minDist = Infinity;
-    let minIdx  = 0;
-    for (let i = 0; i < coords.length; i++) {
-        if (coords[i] === null) continue;
-        const d = haversine(lat, lon, coords[i][1], coords[i][0]);
-        if (d < minDist) { minDist = d; minIdx = i; }
-    }
-    return { idx: minIdx, dist: minDist };
+async function fetchCenterline() {
+  const feats = [];
+  for (let off = 0; ; off += 1000) {
+    const u = `${SRC_URL}/query?where=1%3D1&outFields=OBJECTID,Region,Trail_Club,Status,Length_Ft,Version,Edit_Date`
+      + `&outSR=4326&geometryPrecision=6&orderByFields=OBJECTID&resultOffset=${off}&resultRecordCount=1000&f=geojson`;
+    const j = await getJson(u);
+    feats.push(...j.features);
+    if (j.features.length < 1000) break;
+  }
+  return { type: 'FeatureCollection', fetched: new Date().toISOString(), source: SRC_URL, features: feats };
 }
 
-function interpolateAlongPath(segCoords, cumDists, targetDist) {
-    for (let i = 0; i < segCoords.length - 1; i++) {
-        if (segCoords[i] === null || segCoords[i + 1] === null) continue;
-        if (cumDists[i + 1] >= targetDist - 1e-9) {
-            const span = cumDists[i + 1] - cumDists[i];
-            const t = span > 0 ? (targetDist - cumDists[i]) / span : 0;
-            return {
-                lat: segCoords[i][1] + t * (segCoords[i + 1][1] - segCoords[i][1]),
-                lon: segCoords[i][0] + t * (segCoords[i + 1][0] - segCoords[i][0]),
-            };
-        }
-    }
-    const last = segCoords.filter(Boolean).at(-1);
-    return { lat: last[1], lon: last[0] };
+async function fetchStates() {
+  const where = encodeURIComponent(`STUSAB IN (${STATES.map(s => `'${s}'`).join(',')})`);
+  return getJson(`${TIGER_URL}/query?where=${where}&outFields=STUSAB&outSR=4326&geometryPrecision=6&f=geojson`);
 }
 
-function generateSamples(anchors, allCoords) {
-    // Global search: find nearest GPS coord for every anchor independently.
-    // This handles run 0's local zigzags that defeated the forward-constrained search.
-    // 439 anchors × ~313K coords ≈ 137M ops — runs in ~5–10s.
-    console.log('  Mapping anchors to GPS geometry (global search, ~5-10s)...');
-    const anchorIdxs = [];
-    let warnCount = 0;
-
-    for (let i = 0; i < anchors.length; i++) {
-        const a = anchors[i];
-        const { idx, dist } = findNearestGlobal(allCoords, a.lat, a.lon);
-        anchorIdxs.push(idx);
-        if (dist > 1.0) {
-            warnCount++;
-            if (warnCount <= 5) console.warn(`  WARN: anchor mile ${a.mile} is ${dist.toFixed(2)} mi from GPS data`);
-        }
-        if ((i + 1) % 50 === 0) process.stdout.write(`\r    ${i + 1}/${anchors.length} anchors mapped...`);
+// 3DEP via the ImageServer's getSamples, many points per request. Same rasters
+// and values as the per-point EPQS service (Springer: 1151.342m here, 3777.37ft
+// there; both rasterId 86308), which answers one point in 2-13s and would take
+// ~5 hours for this trail. Returns feet keyed by input index; a point the
+// server returns no value for falls back to EPQS.
+const SAMPLES_URL = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples';
+async function elevationBatch(lonlats) {
+  const body = new URLSearchParams({
+    geometry: JSON.stringify({ points: lonlats, spatialReference: { wkid: 4326 } }),
+    geometryType: 'esriGeometryMultipoint', returnFirstValueOnly: 'true',
+    interpolation: 'RSP_BilinearInterpolation', f: 'json',
+  });
+  for (let a = 1; ; a++) {
+    try {
+      const res = await fetch(SAMPLES_URL, { method: 'POST', body, signal: AbortSignal.timeout(120000) });
+      const j = await res.json();
+      if (j.error || !j.samples) throw new Error(JSON.stringify(j.error || j).slice(0, 200));
+      const out = new Array(lonlats.length).fill(null);
+      for (const smp of j.samples) {
+        const v = Number(smp.value);
+        if (Number.isFinite(v) && v > -1000) out[smp.locationId] = Math.round(v * 3.28084);
+      }
+      return out;
+    } catch (e) {
+      if (a >= 5) throw new Error('getSamples: ' + e.message);
+      await sleep(3000 * a);
     }
-    process.stdout.write('\r');
-    if (warnCount > 5) console.warn(`  WARN: ${warnCount} total anchors >1 mile from GPS data`);
-    if (warnCount === 0) console.log('  All anchors within 1 mile of GPS data ✓');
-
-    const samples = [];
-
-    for (let ai = 0; ai < anchors.length - 1; ai++) {
-        const A  = anchors[ai];
-        const B  = anchors[ai + 1];
-        const iA = anchorIdxs[ai];
-        const iB = anchorIdxs[ai + 1];
-
-        // Emit anchor A
-        samples.push({ lat: A.lat, lon: A.lon, mile: A.mile, state: A.state });
-
-        const officialLen = B.mile - A.mile;
-
-        if (iB <= iA) {
-            // No GPS coords for this interval — straight-line interpolation
-            let m = parseFloat((A.mile + INTERVAL_MI).toFixed(1));
-            while (m < B.mile - 1e-9) {
-                const t = (m - A.mile) / officialLen;
-                samples.push({
-                    lat:   parseFloat((A.lat + t * (B.lat - A.lat)).toFixed(6)),
-                    lon:   parseFloat((A.lon + t * (B.lon - A.lon)).toFixed(6)),
-                    mile:  parseFloat(m.toFixed(1)),
-                    state: A.state,
-                });
-                m = parseFloat((m + INTERVAL_MI).toFixed(1));
-            }
-            continue;
-        }
-
-        // Extract sub-path, skip null gap markers
-        const segCoords = allCoords.slice(iA, iB + 1);
-        const cumDists  = [0];
-        for (let i = 0; i < segCoords.length - 1; i++) {
-            const prev = segCoords[i];
-            const next = segCoords[i + 1];
-            const d = (prev && next)
-                ? haversine(prev[1], prev[0], next[1], next[0])
-                : 0; // gap — zero distance contribution
-            cumDists.push(cumDists[i] + d);
-        }
-        const geoLen = cumDists[cumDists.length - 1];
-
-        let m = parseFloat((A.mile + INTERVAL_MI).toFixed(1));
-        while (m < B.mile - 1e-9) {
-            const f = (m - A.mile) / officialLen;
-            const { lat, lon } = interpolateAlongPath(segCoords, cumDists, f * geoLen);
-            samples.push({
-                lat:   parseFloat(lat.toFixed(6)),
-                lon:   parseFloat(lon.toFixed(6)),
-                mile:  parseFloat(m.toFixed(1)),
-                state: A.state,
-            });
-            m = parseFloat((m + INTERVAL_MI).toFixed(1));
-        }
-    }
-
-    // Final anchor
-    const last = anchors[anchors.length - 1];
-    samples.push({ lat: last.lat, lon: last.lon, mile: last.mile, state: last.state });
-
-    return samples;
+  }
 }
 
-// ─── USGS elevation fetch ─────────────────────────────────────────────────────
-
-function fetchElevation(lat, lon, attempt = 0) {
-    return new Promise((resolve, reject) => {
-        const url = `https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&wkid=4326&units=Feet&includeDate=false`;
-        const req = https.get(url, res => {
-            const chunks = [];
-            res.on('data', c => chunks.push(c));
-            res.on('end', () => {
-                try {
-                    const json = JSON.parse(Buffer.concat(chunks).toString());
-                    if (json.value == null) throw new Error('null value');
-                    resolve(Math.round(json.value));
-                } catch (e) {
-                    handleRetry(e, lat, lon, attempt, resolve, reject);
-                }
-            });
-        });
-        req.setTimeout(REQ_TIMEOUT, () => req.destroy(new Error('timeout')));
-        req.on('error', e => handleRetry(e, lat, lon, attempt, resolve, reject));
-    });
+async function elevationEpqs(lat, lon) {
+  const u = `https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&wkid=4326&units=Feet&includeDate=false`;
+  const j = await getJson(u, 6);
+  const v = Number(j.value);
+  if (!Number.isFinite(v) || v < -1000) throw new Error(`no 3DEP value at ${lat},${lon}: ${j.value}`);
+  return Math.round(v);
 }
 
-function handleRetry(err, lat, lon, attempt, resolve, reject) {
-    if (attempt < MAX_RETRIES) {
-        sleep(RETRY_BASE * (attempt + 1))
-            .then(() => fetchElevation(lat, lon, attempt + 1))
-            .then(resolve, reject);
-    } else {
-        reject(new Error(`Failed after ${MAX_RETRIES} retries for ${lat},${lon}: ${err.message}`));
-    }
+async function cached(file, fn, refetch) {
+  if (!refetch && fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const v = await fn();
+  fs.writeFileSync(file, JSON.stringify(v));
+  return v;
 }
 
-async function runWithConcurrency(tasks, concurrency, onProgress) {
-    const results = new Array(tasks.length);
-    let nextIdx = 0;
-    let done = 0;
-
-    async function worker() {
-        while (nextIdx < tasks.length) {
-            const i = nextIdx++;
-            results[i] = await tasks[i]();
-            onProgress(++done, tasks.length);
-        }
-    }
-
-    await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) }, worker));
-    return results;
-}
-
-// ─── Main ─────────────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------- build
 
 async function main() {
-    // Load anchors FIRST (before we overwrite points.json later)
-    const rawAnchors = JSON.parse(fs.readFileSync(ANCHORS_PATH));
-    if (rawAnchors.length > 1000) {
-        console.error('ERROR: points.json looks like high-res output (>1000 entries).');
-        console.error('Restore points_backup.json as points.json before re-running.');
-        process.exit(1);
+  const refetch = process.argv.includes('--refetch');
+  const dry = process.argv.includes('--dry');   // stop before elevation and writing
+  const fail = [];
+  const r2 = x => Math.round(x * 100) / 100;
+
+  // ---- Stage 1: source -------------------------------------------------
+  console.log('Stage 1: source');
+  const src = await cached(SRC_CACHE, fetchCenterline, refetch);
+  const statusSet = new Set(src.features.map(f => f.properties.Status));
+  const lastEdit = Math.max(...src.features.map(f => f.properties.Edit_Date || 0));
+  console.log(`  ${src.features.length} features, fetched ${src.fetched}, statuses ${[...statusSet].join(' | ')}`);
+  console.log(`  newest feature edit ${new Date(lastEdit).toISOString().slice(0, 10)}`);
+  if (statusSet.size !== 1 || !statusSet.has('Official A.T. Route')) fail.push('unexpected Status values: ' + [...statusSet]);
+
+  const paths = [];
+  for (const f of src.features) {
+    const g = f.geometry;
+    const ls = g.type === 'LineString' ? [g.coordinates] : g.coordinates;
+    for (const c of ls) {
+      let len = 0;
+      for (let i = 1; i < c.length; i++) len += hav(c[i - 1], c[i]);
+      paths.push({ oid: f.properties.OBJECTID, c, len });
     }
-    const anchors = rawAnchors;
-    console.log(`Anchors: ${anchors.length} points (mile ${anchors[0].mile}–${anchors[anchors.length-1].mile})\n`);
+  }
 
-    // ── Phase 1: Download PASDA segments ──────────────────────────────────────
-    console.log('Phase 1: Downloading PASDA/ATC GPS trail data');
-    const features = await downloadPasdaSegments();
-    const totalPasdaMiles = features.reduce((s, f) => s + (f.properties.LENGTH_MI || 0), 0);
-    console.log(`  ${fmt(features.length)} segments | ${totalPasdaMiles.toFixed(1)} GPS miles\n`);
-
-    // ── Phase 2: Stitch segments ──────────────────────────────────────────────
-    console.log('Phase 2: Stitching segments into continuous trail');
-    const runs = stitchSegments(features);
-    const allCoords = flattenRuns(runs); // includes null gap markers
-    const nonNull = allCoords.filter(Boolean);
-    console.log(`  ${runs.length} connected run(s) | ${fmt(nonNull.length)} total coordinates\n`);
-
-    // ── Phase 3: Write trail.geojson ──────────────────────────────────────────
-    console.log('Phase 3: Writing trail.geojson');
-    writeTrailGeoJson(runs);
-    console.log();
-
-    // ── Phase 4: Generate sample points ──────────────────────────────────────
-    console.log('Phase 4: Generating 0.1-mile sample points');
-    const samples = generateSamples(anchors, allCoords);
-    console.log(`  ${fmt(samples.length)} points at ${INTERVAL_MI}-mile intervals\n`);
-
-    // ── Phase 5: Elevations (cache-first, USGS fallback) ─────────────────────
-    let points = samples.map(p => ({ ...p, elev_ft: null }));
-
-    // Load persistent elevation cache keyed by mile marker.
-    // Since every run produces the same mile values (0.0–2190.0 in 0.1 steps),
-    // a fully-populated cache means zero USGS requests on re-runs.
-    let elevCache = {};
-    if (fs.existsSync(ELEV_CACHE)) {
-        elevCache = JSON.parse(fs.readFileSync(ELEV_CACHE));
-        console.log(`Phase 5: Loaded elevation cache (${fmt(Object.keys(elevCache).length)} entries)`);
+  // ---- Stage 2: chain --------------------------------------------------
+  // The parts meet end to end (all but 8 joins are exact; the largest is
+  // 12ft), so the route is a walk from Springer that always steps to the
+  // nearest unused endpoint. A step over JOIN_MAX_FT stops the build rather
+  // than drawing a straight line across a gap.
+  console.log('Stage 2: chain from Springer');
+  let start = null;
+  for (const p of paths) for (const end of [0, 1]) {
+    const d = hav(end ? p.c[p.c.length - 1] : p.c[0], SPRINGER);
+    if (!start || d < start.d) start = { p, end, d };
+  }
+  const line = [];
+  const used = new Set();
+  const take = (p, rev) => {
+    const c = rev ? [...p.c].reverse() : p.c;
+    for (let i = line.length ? 1 : 0; i < c.length; i++) line.push(c[i]);
+    used.add(p);
+  };
+  take(start.p, start.end === 1);
+  const joins = [];
+  for (;;) {
+    const tail = line[line.length - 1];
+    let best = null;
+    for (const p of paths) {
+      if (used.has(p)) continue;
+      const d0 = hav(tail, p.c[0]), d1 = hav(tail, p.c[p.c.length - 1]);
+      const d = Math.min(d0, d1);
+      if (!best || d < best.d) best = { p, d, rev: d1 < d0 };
     }
+    if (!best || best.d * FT > JOIN_MAX_FT) break;
+    if (best.d * FT > 1) joins.push({ ft: best.d * FT, oid: best.p.oid, at: tail });
+    // A join of a few feet is real tread the parts do not quite share: step
+    // across it (the first vertex of the next part is kept, so it is measured).
+    if (best.d * FT > 0.01) line.push(best.rev ? best.p.c[best.p.c.length - 1] : best.p.c[0]);
+    take(best.p, best.rev);
+  }
+  const leftover = paths.filter(p => !used.has(p));
+  const leftMi = leftover.reduce((s, p) => s + p.len, 0);
+  console.log(`  start ${(start.d * FT).toFixed(0)}ft from Springer; ${used.size}/${paths.length} parts chained`);
+  console.log(`  joins over 1ft: ${joins.map(j => `${j.ft.toFixed(1)}ft (OID ${j.oid})`).join(', ') || 'none'}`);
+  console.log(`  unused parts: ${leftover.map(p => `OID ${p.oid} ${(p.len * FT).toFixed(0)}ft`).join(', ') || 'none'}`);
+  if (leftMi > 0.01) fail.push(`unused parts total ${leftMi.toFixed(3)}mi`);
+  const endD = hav(line[line.length - 1], KATAHDIN);
+  console.log(`  end ${(endD * FT).toFixed(0)}ft from Baxter Peak`);
+  if (endD > 0.1) fail.push(`chain ends ${endD.toFixed(2)}mi from Katahdin`);
 
-    // Apply cached elevations
-    let cacheHits = 0;
-    points.forEach(p => {
-        const cached = elevCache[String(p.mile)];
-        if (cached != null) { p.elev_ft = cached; cacheHits++; }
+  // ---- Stage 3: measure ------------------------------------------------
+  console.log('Stage 3: measure');
+  const cum = new Float64Array(line.length);
+  for (let i = 1; i < line.length; i++) cum[i] = cum[i - 1] + hav(line[i - 1], line[i]);
+  const total = cum[line.length - 1];
+  const attrMi = src.features.reduce((s, f) => s + (f.properties.Length_Ft || 0), 0) / FT;
+  const partMi = paths.reduce((s, p) => s + p.len, 0);
+  console.log(`  measured axis       ${total.toFixed(2)}mi`);
+  console.log(`  sum of part lengths ${partMi.toFixed(2)}mi (difference = join steps + unused parts)`);
+  console.log(`  sum of Length_Ft    ${attrMi.toFixed(2)}mi (stale on some re-routed features)`);
+  console.log(`  ATC 2026 official   ${OFFICIAL_MILES.toFixed(2)}mi (${(total - OFFICIAL_MILES).toFixed(2)}, ${((total / OFFICIAL_MILES - 1) * 100).toFixed(2)}%) - not fitted`);
+
+  const at = (m) => { // position at axis mile m
+    let lo = 0, hi = line.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= m) lo = mid; else hi = mid; }
+    const seg = cum[hi] - cum[lo];
+    const t = seg > 0 ? (m - cum[lo]) / seg : 0;
+    return [line[lo][0] + t * (line[hi][0] - line[lo][0]), line[lo][1] + t * (line[hi][1] - line[lo][1])];
+  };
+
+  // ---- Stage 4: border zones --------------------------------------------
+  console.log('Stage 4: states and border zones');
+  const states = await cached(STATES_CACHE, fetchStates, false);
+  const stateOf = makeStateLookup(states);
+  const dense = [];
+  for (let m = 0; m <= total; m += 0.01) { const p = at(m); dense.push({ m, s: stateOf(p), p }); }
+  const unknown = dense.filter(d => !d.s).length;
+  if (unknown) fail.push(`${unknown} dense samples fall in no state polygon`);
+  const crossings = [];
+  for (let i = 1; i < dense.length; i++) {
+    if (dense[i].s && dense[i - 1].s && dense[i].s !== dense[i - 1].s) {
+      crossings.push({ m: dense[i].m, pair: [dense[i - 1].s, dense[i].s].sort().join('/'), p: dense[i].p });
+    }
+  }
+  const zones = [];
+  for (const c of crossings) {
+    const z = zones.find(z => z.pair === c.pair && c.m - z.e < ZONE_GAP_MI);
+    if (z) { z.e = c.m; z.n++; } else zones.push({ pair: c.pair, b: c.m, e: c.m, n: 1, lat: c.p[1] });
+  }
+  // The NC/TN zones are one region from the first crossing to the last.
+  const ncTn = zones.filter(z => z.pair === 'NC/TN');
+  const assigned = [];
+  for (const rule of BORDER_ZONES) {
+    const hits = (rule.pair === 'NC/TN' ? ncTn : zones.filter(z => z.pair === rule.pair
+      && (rule.latMax === undefined || z.lat < rule.latMax) && (rule.latMin === undefined || z.lat >= rule.latMin)));
+    if (!hits.length) { fail.push(`border zone not found: ${rule.label}`); continue; }
+    const b = Math.min(...hits.map(z => z.b)), e = Math.max(...hits.map(z => z.e));
+    const n = hits.reduce((s, z) => s + z.n, 0);
+    assigned.push({ ...rule, b, e, n });
+    console.log(`  ${rule.pair} ${rule.label}: mile ${b.toFixed(1)}-${e.toFixed(1)} (${(e - b).toFixed(1)}mi, ${n} crossings) -> ${rule.assign}`);
+  }
+  for (const z of zones) {
+    if (assigned.some(a => a.pair === z.pair && z.b >= a.b - 1e-9 && z.e <= a.e + 1e-9)) continue;
+    console.log(`  ${z.pair} at mile ${z.b.toFixed(1)}${z.e > z.b ? '-' + z.e.toFixed(1) : ''}: ${z.n} crossing${z.n > 1 ? 's' : ''}${z.n > 1 ? ' (weave, absorbed)' : ''}`);
+  }
+
+  // ---- Stage 5: points and regions --------------------------------------
+  console.log('Stage 5: points');
+  const miles = [];
+  const n = Math.floor(total / SPACING + 1e-9);
+  for (let k = 0; k <= n; k++) miles.push(Math.round(k * SPACING * 10 ** MILE_DP) / 10 ** MILE_DP);
+  if (total - miles[miles.length - 1] > 0.005) miles.push(r2(total));
+  const pts = miles.map(m => { const p = at(m); return { m, p, ground: stateOf(p) }; });
+
+  // Ground state, then whole-zone assignments, then absorb short runs.
+  for (const q of pts) {
+    const z = assigned.find(a => q.m >= a.b - 0.05 && q.m <= a.e + 0.05);
+    q.state = z ? z.assign : q.ground;
+  }
+  const runsOf = () => {
+    const runs = [];
+    pts.forEach((q, i) => {
+      const l = runs[runs.length - 1];
+      if (l && l.s === q.state) l.j = i; else runs.push({ s: q.state, i, j: i });
     });
-
-    const toFetch = points.filter(p => p.elev_ft === null);
-
-    if (toFetch.length === 0) {
-        console.log(`  All ${fmt(points.length)} elevations from cache — skipping USGS fetch\n`);
-    } else {
-        console.log(`  ${fmt(cacheHits)} from cache | ${fmt(toFetch.length)} need USGS fetch`);
-
-        // Resume checkpoint if interrupted mid-fetch
-        let startIdx = 0;
-        if (fs.existsSync(CHECKPOINT)) {
-            const chk = JSON.parse(fs.readFileSync(CHECKPOINT));
-            if (chk.length === points.length) {
-                points = chk;
-                startIdx = chk.findIndex(p => p.elev_ft === null);
-                if (startIdx === -1) startIdx = points.length;
-                else console.log(`  Resuming checkpoint at index ${startIdx}`);
-            }
-        }
-
-        if (startIdx < points.length) {
-            const remaining = points.slice(startIdx).filter(p => p.elev_ft === null).length;
-            const estMin = Math.ceil(remaining / CONCURRENCY / 3 / 60);
-            console.log(`  Fetching ${fmt(remaining)} from USGS 3DEP | concurrency ${CONCURRENCY} | ~${estMin} min\n`);
-
-            const startTime = Date.now();
-            let lastReport = 0;
-            const fetchList = points.map((pt, i) => ({ pt, i })).filter(({ pt }) => pt.elev_ft === null);
-
-            const tasks = fetchList.map(({ pt, i }) => async () => {
-                const elev = await fetchElevation(pt.lat, pt.lon);
-                points[i].elev_ft = elev;
-                if ((i + 1) % CHKPT_EVERY === 0) fs.writeFileSync(CHECKPOINT, JSON.stringify(points));
-                return elev;
-            });
-
-            await runWithConcurrency(tasks, CONCURRENCY, (done, total) => {
-                if (done - lastReport >= 250 || done === total) {
-                    const elapsed = (Date.now() - startTime) / 1000;
-                    const rate    = (done / elapsed).toFixed(1);
-                    const eta     = Math.round((total - done) / (done / elapsed));
-                    process.stdout.write(`\r  ${fmt(done)}/${fmt(total)} | ${rate} pts/s | ETA ${eta}s       `);
-                    lastReport = done;
-                }
-            });
-            console.log('\n');
-        }
-
-        // Persist elevation cache for future re-runs
-        points.forEach(p => { if (p.elev_ft != null) elevCache[String(p.mile)] = p.elev_ft; });
-        if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
-        fs.writeFileSync(ELEV_CACHE, JSON.stringify(elevCache));
-        console.log(`  Saved elevation cache (${fmt(Object.keys(elevCache).length)} entries)\n`);
+    return runs;
+  };
+  const absorbed = [];
+  for (let changed = true; changed;) {
+    changed = false;
+    const runs = runsOf();
+    for (let r = 1; r < runs.length; r++) {
+      const run = runs[r];
+      const len = pts[run.j].m - pts[run.i].m;
+      // The last run may be short only if it is the trail's own end state.
+      if (len < ABSORB_MI && r < runs.length - 1) {
+        absorbed.push(`${run.s} ${pts[run.i].m}-${pts[run.j].m} -> ${runs[r - 1].s}`);
+        for (let i = run.i; i <= run.j; i++) pts[i].state = runs[r - 1].s;
+        changed = true;
+        break;
+      }
     }
+  }
+  console.log(`  ${pts.length} points, last at mile ${pts[pts.length - 1].m}`);
+  console.log(`  absorbed: ${absorbed.join('; ') || 'none'}`);
+  const regions = runsOf().map(r => ({
+    id: r.s, name: REGION_NAMES[r.s] || r.s, state: r.s, route_id: 'main',
+    mile_start: pts[r.i].m, mile_end: pts[r.j].m,
+    miles: r2(pts[r.j].m - pts[r.i].m), sections: 0,
+  }));
+  const ids = regions.map(r => r.id);
+  if (new Set(ids).size !== ids.length) fail.push('a region appears twice: ' + ids.join(' '));
+  const groundDiff = pts.filter(q => q.state !== q.ground && !(q.state === 'NC-TN' && /^(NC|TN)$/.test(q.ground))).length;
+  console.log(`  regions: ${regions.map(r => `${r.id} ${r.mile_start}-${r.mile_end}`).join(', ')}`);
+  console.log(`  points whose region is not their ground state (outside NC-TN): ${groundDiff}`);
 
-    // ── Phase 6: Write points.json ────────────────────────────────────────────
-    console.log('Phase 6: Writing points.json');
-    if (fs.existsSync(POINTS_OUT)) {
-        fs.copyFileSync(POINTS_OUT, POINTS_BAK);
-        console.log('  Backed up original → points_backup.json');
+  // ---- Stage 6: elevation ----------------------------------------------
+  if (dry) { console.log('--dry: stopping before elevation'); return; }
+  console.log('Stage 6: elevation (USGS 3DEP getSamples)');
+  const ek = q => q.p[1].toFixed(6) + ',' + q.p[0].toFixed(6);
+  const elev = fs.existsSync(ELEV_CACHE) ? JSON.parse(fs.readFileSync(ELEV_CACHE, 'utf8')) : {};
+  const todo = pts.filter(q => elev[ek(q)] === undefined);
+  console.log(`  ${pts.length - todo.length} cached, ${todo.length} to fetch`);
+  const save = () => fs.writeFileSync(ELEV_CACHE, JSON.stringify(elev));
+  const BATCH = 400;
+  const batches = [];
+  for (let i = 0; i < todo.length; i += BATCH) batches.push(todo.slice(i, i + BATCH));
+  let next = 0, done = 0, fallback = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (next < batches.length) {
+      const batch = batches[next++];
+      const vals = await elevationBatch(batch.map(q => [+q.p[0].toFixed(6), +q.p[1].toFixed(6)]));
+      for (let i = 0; i < batch.length; i++) {
+        let v = vals[i];
+        if (v === null) { v = await elevationEpqs(batch[i].p[1].toFixed(6), batch[i].p[0].toFixed(6)); fallback++; }
+        elev[ek(batch[i])] = v;
+      }
+      done += batch.length;
+      console.log(`    ${done}/${todo.length}`);
+      save();
     }
-    fs.writeFileSync(POINTS_OUT, JSON.stringify(points));
-    const pSize = (fs.statSync(POINTS_OUT).size / 1024 / 1024).toFixed(2);
-    console.log(`  Written: points.json (${pSize} MB, ${fmt(points.length)} points)`);
+  }));
+  if (fallback) console.log(`  ${fallback} point(s) fell back to EPQS`);
+  if (todo.length) save();
+  for (const q of pts) q.elev = elev[ek(q)];
 
-    if (fs.existsSync(CHECKPOINT)) fs.unlinkSync(CHECKPOINT);
+  // ---- Stage 7: checks -------------------------------------------------
+  console.log('Stage 7: checks');
+  const slim = pts.map(q => {
+    const o = { lat: +q.p[1].toFixed(6), lon: +q.p[0].toFixed(6), mile: q.m, route_id: 'main' };
+    if (ELEVATION === 'required') o.trail_elev = q.elev;
+    o.state = q.state;
+    return o;
+  });
+  for (let i = 1; i < slim.length; i++) if (!(slim[i].mile > slim[i - 1].mile)) { fail.push(`mile not increasing at ${i}`); break; }
+  if (ELEVATION === 'required' && slim.some(p => !Number.isFinite(p.trail_elev))) fail.push('missing trail_elev');
+  let gain = 0, loss = 0, maxStep = 0;
+  for (let i = 1; i < slim.length; i++) {
+    const d = slim[i].trail_elev - slim[i - 1].trail_elev;
+    if (d > 0) gain += d; else loss -= d;
+    let g = 0; g = hav([slim[i - 1].lon, slim[i - 1].lat], [slim[i].lon, slim[i].lat]);
+    if (g > maxStep) maxStep = g;
+  }
+  console.log(`  elevation gain ${Math.round(gain)}ft, loss ${Math.round(loss)}ft (ATC quotes ~464,500ft of gain)`);
+  console.log(`  largest ground step between consecutive points ${maxStep.toFixed(3)}mi (spacing ${SPACING})`);
+  if (maxStep > SPACING * 1.01) fail.push(`ground step ${maxStep.toFixed(3)} exceeds spacing`);
+  for (const [name, la, lo, ref] of SUMMITS) {
+    let b = null, bd = Infinity;
+    for (const p of slim) { const d = hav([lo, la], [p.lon, p.lat]); if (d < bd) { bd = d; b = p; } }
+    console.log(`  ${name.padEnd(24)} mile ${String(b.mile).padStart(7)}  ${(bd * FT).toFixed(0).padStart(5)}ft away  3DEP ${b.trail_elev}ft (published ${ref})`);
+  }
 
-    // ── Summary ───────────────────────────────────────────────────────────────
-    const elevs = points.map(p => p.elev_ft).filter(Boolean);
-    if (elevs.length) {
-        console.log(`\nElevation range: ${fmt(Math.min(...elevs))} ft – ${fmt(Math.max(...elevs))} ft`);
-    }
-    const stateCounts = {};
-    points.forEach(p => { stateCounts[p.state] = (stateCounts[p.state] || 0) + 1; });
-    console.log('Points per state:');
-    Object.entries(stateCounts).forEach(([s, n]) => console.log(`  ${s}: ${n}`));
+  const drawn = simplify(line, SIMPLIFY_M);
+  const dist = lineIndex(drawn);
+  let worst = 0;
+  for (const p of slim) { const d = dist([p.lon, p.lat]); if (d > worst) worst = d; }
+  console.log(`  drawn line ${drawn.length} vertices (from ${line.length}, ${SIMPLIFY_M}m tolerance); worst point offset ${(worst * FT).toFixed(1)}ft`);
 
-    console.log('\nDone. Both trail.geojson and points.json have been updated.');
-    console.log('Backups saved as trail_backup.geojson and points_backup.json.');
-    console.log('Verify in the app before deleting scripts/cache/at_pasda_raw.json.');
+  if (fail.length) { console.error('\nFAILED:\n  ' + fail.join('\n  ')); process.exit(1); }
+
+  // ---- Stage 8: write --------------------------------------------------
+  console.log('Stage 8: write');
+  const geo = {
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      properties: { name: 'Appalachian Trail', route_id: 'main', source: 'NPS APPA / ATC Official Centerline (ANST_Centerline)' },
+      geometry: { type: 'LineString', coordinates: drawn.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]) },
+    }],
+  };
+  const totalR = r2(total);
+  const meta = {
+    trail: {
+      name: 'Appalachian National Scenic Trail',
+      total_miles: totalR,
+      point_spacing_miles: SPACING,
+      termini: { south: 'Springer Mountain, GA', north: 'Katahdin (Baxter Peak), ME' },
+      source: {
+        geometry: SRC_URL,
+        states: TIGER_URL,
+        elevation: 'USGS 3DEP, 3DEPElevation ImageServer getSamples (bilinear)',
+        axis: 'measured along the official centerline; never scaled to the published total',
+        official_miles: OFFICIAL_MILES,
+        fetched: src.fetched.slice(0, 10),
+        newest_feature_edit: new Date(lastEdit).toISOString().slice(0, 10),
+      },
+      built: new Date().toISOString().slice(0, 10),
+      notes: {
+        sections: 'No sections. section_id and section_name are held open as null; sec_mile is region-local.',
+        regions: 'Regions are the state drop-down entries and tile the axis in trail order. A point\'s state field is its region id.',
+        nc_tn: 'NC-TN runs from the first to the last NC/TN border crossing (Doe Knob to Doll Flats).',
+        va_wv: 'The Peters Mountain border run is VA; the Bluemont to Harpers Ferry border run is WV (user decision 2026-12-29).',
+        absorbed: `One-state excursions shorter than ${ABSORB_MI}mi take the state the trail is already in: ${absorbed.join('; ') || 'none'}.`,
+        official_length: `Measured ${totalR}mi against ATC's ${OFFICIAL_MILES}mi. GPS centerlines smooth small-scale tread wiggle, so a measured line runs short; the axis is not stretched to close the gap.`,
+      },
+    },
+    regions,
+    sections: [],
+    routes: [{
+      id: 'main', name: null, kind: 'spine', alt_of: null,
+      junction_mile: null, junction_sec_mile: null, hikeable: true, miles: totalR,
+    }],
+    hydrate: {
+      id: { prefix: 'at', token_by: 'route', from: 'mile', scale: 1000, width: 7 },
+      sec_mile_from: 'region',
+      sec_mile_decimals: 1,
+      region_from: 'state',
+      emit: { route_kind: false, alt_of: false, junction_mile: false, junction_sec_mile: false },
+    },
+    notes: {
+      schema: 'points.json carries only lat, lon, mile, route_id, trail_elev and state. id, sec_mile, region_id and region_name are rebuilt at load by hydrate-points.js from the tables in this file. Written directly by scripts/build-at-data.js.',
+    },
+  };
+  fs.writeFileSync(path.join(DATA_DIR, 'points.json'), JSON.stringify(slim));
+  fs.writeFileSync(path.join(DATA_DIR, 'trail.geojson'), JSON.stringify(geo));
+  fs.writeFileSync(path.join(DATA_DIR, 'at_meta.json'), JSON.stringify(meta, null, 2) + '\n');
+  for (const f of ['points.json', 'trail.geojson', 'at_meta.json']) {
+    console.log(`  ${f} ${(fs.statSync(path.join(DATA_DIR, f)).size / 1e6).toFixed(2)}MB`);
+  }
 }
 
-main().catch(e => {
-    console.error('\nFATAL:', e.message);
-    process.exit(1);
-});
+main().catch(e => { console.error(e); process.exit(1); });

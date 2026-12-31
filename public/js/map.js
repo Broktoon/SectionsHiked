@@ -1,7 +1,8 @@
 // Leaflet map setup and trail rendering.
 // Requires Leaflet 1.9.4 (CDN) and trails.js to be loaded first, and the global
 // `haversine` from app.js — this file calls it in _nearestTrailIndex,
-// _latLngClose and _distToSegmentMi but does not define it.
+// _latLngClose and _distToSegmentMi but does not define it. `hikedMiles` is
+// app.js's too.
 
 let _map = null;
 let _trailLayer = null;
@@ -593,7 +594,9 @@ function _segmentPath(seg) {
 function _addSegmentLine(seg) {
   // Slice the trail's own GeoJSON coordinates between the two endpoints.
   // This is geometrically identical to the red trail — just recolored green.
-  const path = _segmentPath(seg);
+  // A relocated stretch the hiker has not walked is left red (reroutes.js).
+  const path = creditedPieces(seg).map(_segmentPath);
+  if (path.length === 0) return;
 
   // A hike logged on another trail that shares this ground (shared-miles.js)
   // draws exactly like one logged here: it counts the same, so it looks the
@@ -605,7 +608,7 @@ function _addSegmentLine(seg) {
   if (seg.start_mile != null && seg.end_mile != null) {
     const lo   = Math.min(seg.start_mile, seg.end_mile).toFixed(1);
     const hi   = Math.max(seg.start_mile, seg.end_mile).toFixed(1);
-    const dist = Math.abs(seg.end_mile - seg.start_mile).toFixed(1);
+    const dist = hikedMiles(seg).toFixed(1);
     parts.push(`<strong>Mile ${lo} → ${hi}</strong> &nbsp;(${dist} mi)`);
   }
   if (seg.states)     parts.push(seg.states);

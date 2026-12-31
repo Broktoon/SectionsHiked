@@ -87,3 +87,15 @@ scripts/cache/census_states_pht.geojson
 # small NPS inputs (towpath, joins, both milepost layers, ~480KB) ARE
 # committed, so the build reproduces what it was validated against.
 scripts/cache/census_states_coc.geojson
+
+# AT build inputs, fetched on demand by scripts/build-at-data.js, which
+# refetches either if missing: the NPS/ATC official centerline (16.6MB) and the
+# Census state polygons (6.7MB). The 3DEP elevation cache,
+# scripts/cache/at_elevations_3dep.json, IS committed: it is ~21,600 USGS
+# lookups, keyed by coordinate, and a re-run with unchanged geometry
+# then needs no network for elevation at all.
+scripts/cache/at_anst_centerline.json
+scripts/cache/census_states_at.geojson
+
+# SQL written by scripts/resnap-hikes.js. It carries users' hike coordinates.
+scripts/out/

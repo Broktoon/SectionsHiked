@@ -53,8 +53,8 @@ const NCT_MARKERS = [
 
 // key: stable id used in the baseline. use: which build reads it.
 const LAYERS = [
-  { trail: 'AT',  key: 'at-pasda',        use: 'build-at-data.js (geometry)',
-    url: 'https://mapservices.pasda.psu.edu/server/rest/services/pasda/AppalachianTrail/MapServer/0' },
+  { trail: 'AT',  key: 'at-anst-centerline', use: 'build-at-data.js (geometry, mile axis)',
+    url: 'https://services1.arcgis.com/fBc8EJBxQRMcHlei/ArcGIS/rest/services/ANST_Centerline/FeatureServer/0' },
   { trail: 'AZT', key: 'azt-polyline',    use: 'fetch-geojson-azt.js (geometry)',
     url: AZTA + '/Arizona_National_Scenic_Trail_Feature_Layers_view/FeatureServer/3' },
   { trail: 'AZT', key: 'azt-passages',    use: 'not yet used (the 43 passages)',

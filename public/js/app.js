@@ -22,6 +22,9 @@ const SETTINGS_DEFAULTS = {
   // Off by default: it changes what the progress bars mean, so it is the
   // hiker's choice to make.
   share_overlapping_miles: false,
+  // Ask the hiker about hikes on a relocated stretch of trail (reroutes.js).
+  // Off means credit is kept without asking. Small moves never ask.
+  review_major_reroutes: true,
 };
 let _settings = { ...SETTINGS_DEFAULTS };
 let _settingsSaveable = true;
@@ -46,7 +49,8 @@ const STATE_NAMES = {
   CT:'Connecticut', DC:'District of Columbia', FL:'Florida',
   GA:'Georgia', ID:'Idaho', MA:'Massachusetts', MD:'Maryland',
   ME:'Maine', MI:'Michigan', MN:'Minnesota', MS:'Mississippi',
-  MT:'Montana', NC:'North Carolina', ND:'North Dakota', NH:'New Hampshire',
+  MT:'Montana', NC:'North Carolina', 'NC-TN':'North Carolina / Tennessee',
+  ND:'North Dakota', NH:'New Hampshire',
   NJ:'New Jersey', NM:'New Mexico', NY:'New York', OH:'Ohio',
   OR:'Oregon', PA:'Pennsylvania', TN:'Tennessee', VA:'Virginia',
   VT:'Vermont', WA:'Washington', WI:'Wisconsin', WV:'West Virginia',
@@ -68,6 +72,14 @@ function segmentMiles(seg) {
     return Math.abs(seg.end_mile - seg.start_mile);
   }
   return haversine(seg.start_lat, seg.start_lng, seg.end_lat, seg.end_lng);
+}
+
+// Trail miles covered on the ground as it was when hiked. The same as the span
+// on the mile axis until a stretch is relocated: progress then follows the new
+// line, while this keeps what was walked (see "When trail data changes" in
+// CLAUDE.md). For describing a hike, never for progress.
+function hikedMiles(seg) {
+  return seg.hiked_miles ?? segmentMiles(seg);
 }
 
 // Progress counts SPINE mileage only, against the trail's spine-length
@@ -151,10 +163,12 @@ function spineMiles(segments) {
     }
     const key = (seg.trail_id ?? '') + '|' + (seg.route_id ?? 'main');
     if (!byAxis.has(key)) byAxis.set(key, []);
-    byAxis.get(key).push([
-      Math.min(seg.start_mile, seg.end_mile),
-      Math.max(seg.start_mile, seg.end_mile),
-    ]);
+    for (const part of creditedPieces(seg)) {
+      byAxis.get(key).push([
+        Math.min(part.start_mile, part.end_mile),
+        Math.max(part.start_mile, part.end_mile),
+      ]);
+    }
   }
 
   let total = unplaced;
@@ -193,6 +207,7 @@ function _trailCardHtml(trail) {
 }
 
 function renderDashboard() {
+  renderReviewCount();
   const groups = document.getElementById('trail-groups');
   groups.innerHTML = TRAIL_GROUPS.map(g => {
     const trails = TRAILS.filter(t => trailCategory(t) === g.category);
@@ -503,6 +518,9 @@ function _segmentRows(details) {
     // interpolated onto the spine axis. See _snapRecord in map.js.
     start_mile: leg.start.mile,
     end_mile: leg.end.mile,
+    hiked_miles: leg.start.mile == null || leg.end.mile == null ? null
+      : Math.round(Math.abs(leg.end.mile - leg.start.mile) * 1000) / 1000,
+    axis_version: _currentTrail.dataVersion,
     route_id: leg.route_id === 'main' ? null : leg.route_id,
     route_kind: leg.route_kind,
     hike_group_id: groupId,
@@ -951,6 +969,7 @@ async function saveEditedHike(details) {
 
 function _openSettings() {
   document.getElementById('setting-share-miles').checked = !!_settings.share_overlapping_miles;
+  document.getElementById('setting-review-reroutes').checked = !!_settings.review_major_reroutes;
   document.getElementById('settings-status').textContent = _settingsSaveable
     ? ''
     : 'Settings can’t be saved right now, so changes apply to this visit only.';
@@ -1008,6 +1027,9 @@ function initSettings() {
   });
   document.getElementById('setting-share-miles').addEventListener('change', e => {
     _changeSetting('share_overlapping_miles', e.target.checked);
+  });
+  document.getElementById('setting-review-reroutes').addEventListener('change', e => {
+    _changeSetting('review_major_reroutes', e.target.checked);
   });
 }
 

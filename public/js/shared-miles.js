@@ -69,6 +69,11 @@ const _round3 = x => Math.round(x * 1000) / 1000;
 // axis, so it cannot be projected.
 function projectSegment(seg) {
   if (seg.projected || seg.start_mile == null || seg.end_mile == null) return [];
+  // A relocated stretch the hiker has not walked counts on neither trail.
+  return creditedPieces(seg).flatMap(_projectPiece);
+}
+
+function _projectPiece(seg, piece) {
   const route = seg.route_id ?? 'main';
   const lo = Math.min(seg.start_mile, seg.end_mile);
   const hi = Math.max(seg.start_mile, seg.end_mile);
@@ -93,7 +98,7 @@ function projectSegment(seg) {
       if (!p1 || !p2) return;
       const otherRoute = run[other + '_route'] ?? 'main';
       out.push({
-        id: `${seg.id}~${o.id}~${k}`,
+        id: `${seg.id}~${o.id}~${k}${piece ? '~' + piece : ''}`,
         projected: true,
         source_id: seg.id,
         source_trail_id: seg.trail_id,

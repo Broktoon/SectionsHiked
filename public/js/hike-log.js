@@ -18,9 +18,9 @@
 // into innerHTML must pass through escapeHtml().
 //
 // Uses globals from app.js (_allSegments, _currentTrail, trailSegments,
-// segmentMiles, formatDate, showTrail, showDashboard, renderDashboard,
+// hikedMiles, formatDate, showTrail, showDashboard, renderDashboard,
 // renderTrailInfo), map.js (loadTrail, refitTrail, redrawSegments,
-// focusSegments, onSegmentPick) and db.js.
+// focusSegments, onSegmentPick), reroutes.js and db.js.
 
 const RECENT_HIKE_COUNT = 3;
 
@@ -93,7 +93,7 @@ function hikesForTrail(trailId) {
 // ------------------------------------------------------------ describing one
 
 function _hikeMilesText(hike) {
-  const miles = hike.rows.reduce((sum, r) => sum + segmentMiles(r), 0);
+  const miles = hike.rows.reduce((sum, r) => sum + hikedMiles(r), 0);
   // A row with no miles is measured in a straight line, so say it is rough.
   const rough = hike.rows.some(r => r.start_mile == null || r.end_mile == null);
   return `${rough ? '~' : ''}${miles.toFixed(1)} mi`;
@@ -148,7 +148,8 @@ function _hikeHeadlineHtml(hike) {
   return `
     <span class="hike-date">${escapeHtml(_hikeDateText(hike))}</span>
     <span class="hike-miles">${escapeHtml(_hikeMilesText(hike))}</span>
-    <span class="hike-where">${escapeHtml(where)}</span>`;
+    <span class="hike-where">${escapeHtml(where)}</span>
+    ${reviewBadgeHtml(hike)}`;
 }
 
 function _loggedOnHtml(hike) {
@@ -363,6 +364,7 @@ function renderHikeLog() {
             ${_loggedOnHtml(hikes[i])}
           </summary>
           <div class="log-hike-body">
+            ${rerouteNoteHtml(hikes[i], i)}
             ${_hikeDetailsHtml(hikes[i])}
             <div class="log-hike-actions">
               <button type="button" class="btn btn-outline log-edit-btn" data-idx="${i}">Edit Hike</button>
@@ -385,6 +387,9 @@ function renderHikeLog() {
     btn.addEventListener('click', () => startEditHike(hikes[Number(btn.dataset.idx)], {
       trailId: _logReturnTrailId, filter: _logFilter,
     }));
+  });
+  list.querySelectorAll('.reroute-btn').forEach(btn => {
+    btn.addEventListener('click', () => answerReroute(hikes[Number(btn.dataset.idx)], btn.dataset.act, btn));
   });
   list.querySelectorAll('.log-delete-btn').forEach(btn => {
     btn.addEventListener('click', () => _deleteHike(hikes[Number(btn.dataset.idx)], btn));
@@ -448,6 +453,7 @@ function returnToHikeLog(back, key) {
 function initHikeLog() {
   onSegmentPick = _pickFromMap;
   document.getElementById('dashboard-log-btn').addEventListener('click', () => showHikeLog());
+  document.getElementById('review-notice-btn').addEventListener('click', openFirstReview);
   document.getElementById('recent-see-all').addEventListener('click', () => {
     if (_currentTrail) showHikeLog(_currentTrail.id);
   });

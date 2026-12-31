@@ -7,22 +7,28 @@
 //              group by it, and anything about "all National Scenic Trails"
 //              (a future badge, say) must filter on it.
 // image: null → the card shows `mark` as text instead of a logo.
+// dataVersion: the date this trail's line or mile axis last changed. Stamped on
+//              every hike logged (hike_segments.axis_version). Change it in the
+//              same commit as the data, then re-measure the hikes: see "When
+//              trail data changes" in CLAUDE.md.
 // mileNote / mileLabel → override the NOBO wording for trails whose miles
 //              are not northbound.
 
 const TRAILS = [
   {
     id: 'appalachian-trail',
+    dataVersion: '2026-12-29',
     metaFile: 'at_meta.json',
     name: 'Appalachian Trail',
     color: '#4a7c59',
-    totalMiles: 2198,
+    totalMiles: 2162.12, // measured along the NPS/ATC official centerline; ATC publishes 2197.9 — see CLAUDE.md
     image: 'ANSTLogo.png',
     states: ['GA','NC','TN','VA','WV','MD','PA','NJ','NY','CT','MA','VT','NH','ME'],
     termini: ['Springer Mtn, GA', 'Katahdin, ME'],
   },
   {
     id: 'arizona-trail',
+    dataVersion: '2026-09-07',
     name: 'Arizona Trail',
     color: '#4a7c59',
     totalMiles: 800,
@@ -32,6 +38,7 @@ const TRAILS = [
   },
   {
     id: 'continental-divide-trail',
+    dataVersion: '2026-09-13',
     metaFile: 'cdt_meta.json',
     name: 'Continental Divide Trail',
     color: '#4a7c59',
@@ -42,6 +49,7 @@ const TRAILS = [
   },
   {
     id: 'florida-trail',
+    dataVersion: '2026-09-07',
     name: 'Florida Trail',
     color: '#4a7c59',
     totalMiles: 1500,
@@ -52,6 +60,7 @@ const TRAILS = [
   },
   {
     id: 'ice-age-trail',
+    dataVersion: '2026-09-12',
     metaFile: 'iat_meta.json',
     name: 'Ice Age Trail',
     color: '#4a7c59',
@@ -62,6 +71,7 @@ const TRAILS = [
   },
   {
     id: 'natchez-trace-trail',
+    dataVersion: '2026-09-06',
     metaFile: 'ntt_meta.json',
     name: 'Natchez Trace Trail',
     color: '#4a7c59',
@@ -72,6 +82,7 @@ const TRAILS = [
   },
   {
     id: 'new-england-trail',
+    dataVersion: '2026-09-13',
     metaFile: 'net_meta.json',
     name: 'New England Trail',
     color: '#4a7c59',
@@ -82,6 +93,7 @@ const TRAILS = [
   },
   {
     id: 'north-country-trail',
+    dataVersion: '2026-09-13',
     metaFile: 'nct_meta.json',
     name: 'North Country Trail',
     color: '#4a7c59',
@@ -95,6 +107,7 @@ const TRAILS = [
   },
   {
     id: 'pacific-crest-trail',
+    dataVersion: '2026-09-13',
     metaFile: 'pct_meta.json',
     name: 'Pacific Crest Trail',
     color: '#4a7c59',
@@ -105,6 +118,7 @@ const TRAILS = [
   },
   {
     id: 'pacific-northwest-trail',
+    dataVersion: '2026-09-13',
     metaFile: 'pnt_meta.json',
     name: 'Pacific Northwest Trail',
     color: '#4a7c59',
@@ -115,6 +129,7 @@ const TRAILS = [
   },
   {
     id: 'potomac-heritage-trail',
+    dataVersion: '2026-11-10',
     metaFile: 'pht_meta.json',
     name: 'Potomac Heritage Trail',
     color: '#4a7c59',
@@ -132,6 +147,7 @@ const TRAILS = [
   // ── Other Trails ───────────────────────────────────────────────────────────
   {
     id: 'co-canal-towpath',
+    dataVersion: '2026-12-26',
     category: 'other',
     metaFile: 'coc_meta.json',
     name: 'C&O Canal Towpath',

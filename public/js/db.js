@@ -7,7 +7,9 @@ async function getAllSegments(userId) {
     // Mount Vernon Trail hike must not land in the same total as a C&O mile.
     // This list is explicit, so a new column has to be added here or it never
     // reaches the caller.
-    .select('id, trail_id, start_lat, start_lng, end_lat, end_lng, start_mile, end_mile, '
+    .select('id, trail_id, start_lat, start_lng, end_lat, end_lng, start_mile, end_mile, hiked_miles, '
+      // Read by reroutes.js.
+      + 'review_reason, trail_changes, '
       + 'states, date_begun, route_kind, route_id, hike_group_id, '
       // Read by the hike log (hike-log.js).
       + 'date_completed, duration_minutes, trip_type, notes, flora_fauna, created_at')
