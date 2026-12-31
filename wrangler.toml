@@ -1,5 +1,14 @@
 name = "sections-hiked"
 compatibility_date = "2026-05-31"
+main = "worker/index.js"
 
 [assets]
 directory = "public"
+binding = "ASSETS"
+
+# Daily check that keeps the production database awake; see worker/index.js.
+[triggers]
+crons = ["17 9 * * *"]   # 09:17 UTC
+
+[observability]
+enabled = true

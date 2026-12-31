@@ -142,6 +142,9 @@ scripts/                         ← never served; trail builds and release tool
   resnap-hikes.js                ← re-measures hikes when trail data changes
   test-resnap-hikes.js           ← its tests
 
+worker/index.js                  ← never served; daily check that keeps the free-plan
+                                 ← production database from pausing (cron in wrangler.toml)
+
 supabase/                        ← never served; database config and migrations
   config.toml
   migrations/                    ← SQL migration files; commit these to git
