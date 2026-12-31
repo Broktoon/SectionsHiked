@@ -9,7 +9,7 @@ This file provides guidance to Claude Code when working with code in this reposi
 **SectionsHiked** is a web app for tracking personal hiking progress on all 11 National Scenic Trails (NSTs). Users sign in, see their overall progress across trails, select a trail to view its map, log hiked sections by clicking points on the map or using a form, and earn badges at milestones.
 
 **Live URL:** https://sections-hiked.davidcurren.workers.dev (development)
-**Custom domain:** SectionsHiked.com — not yet purchased; connect via Cloudflare when ready
+**Custom domain:** sectionshiked.com — bought 2026-12-31 through Cloudflare; not connected to the Worker yet (that is going live, and needs the user's approval)
 
 **This is a separate, standalone project from TrailTemps.** It shares trail geometry data and some UI patterns but has a completely different purpose (hike tracking vs. weather planning) and a different architecture (authenticated, database-backed vs. pure static).
 
@@ -18,14 +18,35 @@ This file provides guidance to Claude Code when working with code in this reposi
 ## Tech Stack
 
 - **Frontend:** Plain HTML + CSS + Vanilla JS + Leaflet.js (v1.9.4 via CDN, OpenStreetMap tiles)
-- **Auth + Database:** Supabase (project ref: `cfezwxpsiorvizzlxkih`)
+- **Auth + Database:** Supabase, two separate projects (see "Production and test")
   - Auth: email/password with display username + Google OAuth
   - Database: PostgreSQL with Row Level Security (RLS enabled on all tables)
-  - Publishable (anon) key: `sb_publishable_Tw_7FLr4f2eULLY4xOPvyg_rkV2XPN2` — safe to include in JS; RLS enforces security
+  - Publishable keys for both are in `js/auth.js` — safe to include in JS; RLS enforces security
 - **Hosting:** Cloudflare Workers with Assets (`wrangler.toml` at repo root)
 - **Deployment:** Auto-deploys on push to `main` via GitHub integration
 
 **No build step, no framework, no bundler.** Plain files only.
+
+---
+
+## Production and test
+
+| | Test | Production |
+|---|---|---|
+| Supabase ref | `cfezwxpsiorvizzlxkih` | `bmgkdgrhqjclgbqhhfaz` |
+| Site | workers.dev, branch previews, localhost | sectionshiked.com |
+| Git branch | `dev` | `main` |
+
+- `js/auth.js` picks the database from the hostname. Only sectionshiked.com
+  (and www) uses production; any other address uses test.
+- The databases are never connected. Migrations go to test first, then to
+  production.
+- **The CLI stays linked to test.** Reach production only by naming it:
+  `supabase db push --remote=bmgkdgrhqjclgbqhhfaz`. Do not `supabase link` it.
+- `public/_headers` holds the security headers. A new outside script, tile
+  source or Supabase project must be added to its Content-Security-Policy, and
+  inline `<script>` blocks do not run. Outside scripts are pinned to a version
+  with an integrity hash; change both together.
 
 ---
 
@@ -54,15 +75,17 @@ This file provides guidance to Claude Code when working with code in this reposi
 public/                          ← everything served to users
   app.html                       ← THE APP. Map, trail selector, section entry.
                                  ← Loads auth.js, db.js, trails.js, map.js, app.js
-  auth.html                      ← sign in / sign up
+  auth.html                      ← sign in / sign up / password reset
   index.html                     ← marketing landing page, NOT the app
-                                 ← (still carries a "map previews coming soon"
-                                 ← placeholder; it has no #map element)
+  privacy.html, terms.html       ← keep true when what we store, or who handles it, changes
+  _headers                       ← security headers (Cloudflare reads it; not served)
   css/
     styles.css                   ← shared styles
   js/
     app.js                       ← main app logic
-    auth.js                      ← Supabase auth (sign in, sign up, sign out)
+    app-start.js                 ← session check, then starts app.html
+    auth.js                      ← picks the database; all Supabase auth calls
+    auth-page.js                 ← auth.html's behavior
     db.js                        ← all Supabase database calls (isolated here)
     hike-log.js                  ← Recent Hikes list + Hike Log screen; groupHikes()
                                  ← folds split/shared rows back into one hike

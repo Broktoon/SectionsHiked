@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SectionsHiked — Sign In</title>
+  <meta name="robots" content="noindex">
   <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body class="auth-page">
@@ -43,6 +44,7 @@
         <div id="signin-error" class="form-error hidden"></div>
         <button type="submit" class="btn btn-primary btn-full" data-label="Sign In">Sign In</button>
       </form>
+      <button id="forgot-btn" class="link-btn auth-link" type="button">Forgot your password?</button>
     </div>
 
     <!-- Sign Up panel -->
@@ -79,6 +81,8 @@
         <div id="signup-error" class="form-error hidden"></div>
         <button type="submit" class="btn btn-primary btn-full" data-label="Create Account">Create Account</button>
       </form>
+      <p class="auth-legal">By creating an account, you agree to the <a href="/terms">Terms</a> and
+        <a href="/privacy">Privacy Policy</a>.</p>
     </div>
 
     <!-- Username prompt panel — shown after Google OAuth for new users -->
@@ -107,184 +111,64 @@
           <strong id="verify-email"></strong>.<br><br>
           Click the link to activate your account, then sign in here.
         </p>
-        <button id="back-to-signin" class="btn btn-outline btn-full" type="button">Back to Sign In</button>
+        <button class="btn btn-outline btn-full back-to-signin" type="button">Back to Sign In</button>
       </div>
+    </div>
+
+    <!-- Forgot password: ask for a link -->
+    <div id="forgot-panel" class="auth-panel hidden">
+      <div class="username-prompt-header">
+        <h2>Reset your password</h2>
+        <p>Enter your email and we'll send you a link to choose a new one.</p>
+      </div>
+      <form id="forgot-form" novalidate>
+        <div class="form-group">
+          <label for="forgot-email">Email</label>
+          <input type="email" id="forgot-email" autocomplete="email" required>
+        </div>
+        <div id="forgot-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full" data-label="Send Link">Send Link</button>
+      </form>
+      <button class="link-btn auth-link back-to-signin" type="button">Back to Sign In</button>
+    </div>
+
+    <div id="forgot-sent-panel" class="auth-panel hidden">
+      <div class="verify-message">
+        <h2>Check your email</h2>
+        <p>
+          If <strong id="forgot-sent-email"></strong> has an account, a link to choose a new
+          password is on its way.<br><br>
+          If you signed up with Google, use <strong>Continue with Google</strong> instead.
+        </p>
+        <button class="btn btn-outline btn-full back-to-signin" type="button">Back to Sign In</button>
+      </div>
+    </div>
+
+    <!-- Forgot password: opened from the emailed link -->
+    <div id="reset-panel" class="auth-panel hidden">
+      <div class="username-prompt-header">
+        <h2>Choose a new password</h2>
+        <p>Use at least 8 characters.</p>
+      </div>
+      <form id="reset-form" novalidate>
+        <div class="form-group">
+          <label for="reset-password">New password</label>
+          <input type="password" id="reset-password" autocomplete="new-password" required minlength="8">
+        </div>
+        <div class="form-group">
+          <label for="reset-confirm">Confirm new password</label>
+          <input type="password" id="reset-confirm" autocomplete="new-password" required>
+        </div>
+        <div id="reset-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full" data-label="Save Password">Save Password</button>
+      </form>
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+    integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
   <script src="/js/auth.js"></script>
-  <script>
-    (function () {
-      let redirecting = false;
-
-      // Respect ?mode=signup link from the landing page
-      const mode = new URLSearchParams(window.location.search).get('mode');
-      if (mode === 'signup') switchTab('signup');
-
-      // Check for an existing session (also triggers PKCE code exchange after OAuth redirect)
-      sb.auth.getSession().then(({ data: { session } }) => {
-        if (session && !redirecting) handleSessionRedirect(session.user);
-      });
-
-      // onAuthStateChange fires once the OAuth code exchange completes
-      sb.auth.onAuthStateChange((event, session) => {
-        if (event === 'SIGNED_IN' && session && !redirecting) {
-          handleSessionRedirect(session.user);
-        }
-      });
-
-      async function handleSessionRedirect(user) {
-        redirecting = true;
-        try {
-          const { data: profile } = await sb.from('profiles')
-            .select('username')
-            .eq('id', user.id)
-            .single();
-          if (profile?.username) {
-            window.location.href = '/app.html';
-          } else {
-            showPanel('username-panel');
-          }
-        } catch {
-          // Profile row missing or network error — show username prompt to recover
-          showPanel('username-panel');
-        }
-      }
-
-      // --- UI helpers ---
-
-      function showPanel(id) {
-        document.querySelectorAll('.auth-panel').forEach(p => p.classList.add('hidden'));
-        document.getElementById(id).classList.remove('hidden');
-        const isTabPanel = id === 'signin-panel' || id === 'signup-panel';
-        document.getElementById('auth-tabs').classList.toggle('hidden', !isTabPanel);
-      }
-
-      function switchTab(tab) {
-        document.querySelectorAll('.tab-btn').forEach(b =>
-          b.classList.toggle('active', b.dataset.tab === tab)
-        );
-        showPanel(tab + '-panel');
-      }
-
-      function showError(id, msg) {
-        const el = document.getElementById(id);
-        el.textContent = msg;
-        el.classList.remove('hidden');
-      }
-
-      function clearError(id) {
-        document.getElementById(id).classList.add('hidden');
-      }
-
-      function setLoading(btn, loading) {
-        btn.disabled = loading;
-        btn.textContent = loading ? 'Please wait…' : btn.dataset.label;
-      }
-
-      function friendlyError(msg) {
-        if (msg.includes('Invalid login credentials'))  return 'Incorrect email or password.';
-        if (msg.includes('Email not confirmed'))         return 'Please confirm your email before signing in.';
-        if (msg.includes('User already registered'))    return 'An account with this email already exists.';
-        if (msg.includes('Password should be'))         return 'Password must be at least 8 characters.';
-        return msg;
-      }
-
-      function validateUsername(username) {
-        if (!/^[a-zA-Z0-9_-]{3,30}$/.test(username)) {
-          return 'Username must be 3–30 characters: letters, numbers, _ and - only.';
-        }
-        return null;
-      }
-
-      // --- Tab switching ---
-      document.querySelectorAll('.tab-btn').forEach(btn =>
-        btn.addEventListener('click', () => switchTab(btn.dataset.tab))
-      );
-
-      // --- Sign In form ---
-      document.getElementById('signin-form').addEventListener('submit', async e => {
-        e.preventDefault();
-        const btn = e.target.querySelector('[type=submit]');
-        clearError('signin-error');
-        setLoading(btn, true);
-        try {
-          const result = await signIn(
-            document.getElementById('signin-email').value,
-            document.getElementById('signin-password').value
-          );
-          await handleSessionRedirect(result.user);
-        } catch (err) {
-          showError('signin-error', friendlyError(err.message));
-          setLoading(btn, false);
-        }
-      });
-
-      // --- Sign Up form ---
-      document.getElementById('signup-form').addEventListener('submit', async e => {
-        e.preventDefault();
-        const btn = e.target.querySelector('[type=submit]');
-        clearError('signup-error');
-
-        const username = document.getElementById('signup-username').value.trim();
-        const email    = document.getElementById('signup-email').value;
-        const password = document.getElementById('signup-password').value;
-        const confirm  = document.getElementById('signup-confirm').value;
-
-        const usernameErr = validateUsername(username);
-        if (usernameErr)           { showError('signup-error', usernameErr); return; }
-        if (password !== confirm)  { showError('signup-error', 'Passwords do not match.'); return; }
-        if (password.length < 8)   { showError('signup-error', 'Password must be at least 8 characters.'); return; }
-
-        setLoading(btn, true);
-        try {
-          await signUp(email, password, username);
-          document.getElementById('verify-email').textContent = email;
-          showPanel('verify-panel');
-        } catch (err) {
-          showError('signup-error', friendlyError(err.message));
-          setLoading(btn, false);
-        }
-      });
-
-      // --- Google OAuth (both buttons use the same handler) ---
-      async function handleGoogle() {
-        try {
-          await signInWithGoogle();
-          // Browser navigates to Google — nothing more to do here
-        } catch (err) {
-          console.error('Google OAuth error:', err.message);
-        }
-      }
-      document.getElementById('google-signin').addEventListener('click', handleGoogle);
-      document.getElementById('google-signup').addEventListener('click', handleGoogle);
-
-      // --- Username prompt (post-OAuth) ---
-      document.getElementById('username-form').addEventListener('submit', async e => {
-        e.preventDefault();
-        const btn = e.target.querySelector('[type=submit]');
-        clearError('username-error');
-
-        const username = document.getElementById('chosen-username').value.trim();
-        const usernameErr = validateUsername(username);
-        if (usernameErr) { showError('username-error', usernameErr); return; }
-
-        setLoading(btn, true);
-        try {
-          const { data: { user } } = await sb.auth.getUser();
-          await setUsername(user.id, username);
-          window.location.href = '/app.html';
-        } catch (err) {
-          showError('username-error', friendlyError(err.message));
-          setLoading(btn, false);
-        }
-      });
-
-      // --- Back to sign in (from verify panel) ---
-      document.getElementById('back-to-signin').addEventListener('click', () => switchTab('signin'));
-    }());
-  </script>
+  <script src="/js/auth-page.js"></script>
 
 </body>
 </html>

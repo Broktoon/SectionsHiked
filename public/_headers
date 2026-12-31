@@ -1,0 +1,20 @@
+# Response headers, applied by Cloudflare. This file is not itself served.
+#
+# Content-Security-Policy lists every outside address the site may use. A new
+# script, map tile source or Supabase project must be added here or the browser
+# blocks it. Inline <script> blocks are blocked too: put code in js/.
+#
+# Referrer-Policy must keep sending the site's address to other sites:
+# OpenStreetMap refuses map tiles to pages that send no Referer.
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/ https://unpkg.com/leaflet@1.9.4/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: https://*.tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/; connect-src 'self' https://bmgkdgrhqjclgbqhhfaz.supabase.co https://cfezwxpsiorvizzlxkih.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+
+# The test site and branch previews stay out of search results.
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex

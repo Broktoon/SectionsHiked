@@ -968,6 +968,7 @@ async function saveEditedHike(details) {
 // all of them are saved together to profiles.settings.
 
 function _openSettings() {
+  _toggleDeleteAccount(false);
   document.getElementById('setting-share-miles').checked = !!_settings.share_overlapping_miles;
   document.getElementById('setting-review-reroutes').checked = !!_settings.review_major_reroutes;
   document.getElementById('settings-status').textContent = _settingsSaveable
@@ -1030,6 +1031,46 @@ function initSettings() {
   });
   document.getElementById('setting-review-reroutes').addEventListener('change', e => {
     _changeSetting('review_major_reroutes', e.target.checked);
+  });
+  initDeleteAccount();
+}
+
+// Delete account: a second step that needs the username typed, since nothing
+// can bring the hikes back.
+function _toggleDeleteAccount(open) {
+  document.getElementById('delete-account-form').classList.toggle('hidden', !open);
+  document.getElementById('delete-account-btn').setAttribute('aria-expanded', String(open));
+  document.getElementById('delete-account-confirm').value = '';
+  document.getElementById('delete-account-submit').disabled = true;
+  document.getElementById('delete-account-error').classList.add('hidden');
+}
+
+function initDeleteAccount() {
+  const form = document.getElementById('delete-account-form');
+  const input = document.getElementById('delete-account-confirm');
+  const submit = document.getElementById('delete-account-submit');
+  const matches = () => input.value.trim().toLowerCase()
+    === document.getElementById('username-label').textContent.trim().toLowerCase();
+
+  document.getElementById('delete-account-btn').addEventListener('click', () => {
+    const open = form.classList.contains('hidden');
+    _toggleDeleteAccount(open);
+    if (open) input.focus();
+  });
+  input.addEventListener('input', () => { submit.disabled = !matches(); });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!matches()) return;
+    submit.disabled = true;
+    try {
+      await deleteAccount();
+    } catch (err) {
+      console.error('Account deletion failed:', err);
+      const box = document.getElementById('delete-account-error');
+      box.textContent = 'Your account could not be deleted. Please try again, or email hiker@trailtemps.com.';
+      box.classList.remove('hidden');
+      submit.disabled = false;
+    }
   });
 }
 
