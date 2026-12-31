@@ -19,15 +19,15 @@
 
 // The parts of a hike that count: all of it, less any relocated stretch the
 // hiker has said they have not walked. Returns rows like the one given.
-function creditedPieces(seg) {
-  const skip = (seg.trail_changes ?? [])
+function creditedPieces(section) {
+  const skip = (section.trail_changes ?? [])
     .filter(c => c.kind === 'relocation' && !c.credited && c.hi > c.lo)
     .sort((a, b) => a.lo - b.lo);
-  if (skip.length === 0 || seg.start_mile == null || seg.end_mile == null) return [seg];
+  if (skip.length === 0 || section.start_mile == null || section.end_mile == null) return [section];
 
-  const forward = seg.start_mile <= seg.end_mile;
-  const start = { mile: seg.start_mile, lat: seg.start_lat, lng: seg.start_lng };
-  const end = { mile: seg.end_mile, lat: seg.end_lat, lng: seg.end_lng };
+  const forward = section.start_mile <= section.end_mile;
+  const start = { mile: section.start_mile, lat: section.start_lat, lng: section.start_lng };
+  const end = { mile: section.end_mile, lat: section.end_lat, lng: section.end_lng };
   const last = forward ? end : start;
   let from = forward ? start : end;
   const out = [];
@@ -35,7 +35,7 @@ function creditedPieces(seg) {
     if (to.mile - from.mile < 0.001) return;
     const [a, b] = forward ? [from, to] : [to, from];
     out.push({
-      ...seg,
+      ...section,
       start_mile: a.mile, start_lat: a.lat, start_lng: a.lng,
       end_mile: b.mile, end_lat: b.lat, end_lng: b.lng,
     });
@@ -56,7 +56,7 @@ function hikeNeedsReview(hike) {
   return _settings.review_major_reroutes && _storedRows(hike).some(r => r.review_reason);
 }
 
-const _hikesToReview = () => groupHikes(_allSegments, _allSegments).filter(hikeNeedsReview);
+const _hikesToReview = () => groupHikes(_allHikeSections, _allHikeSections).filter(hikeNeedsReview);
 
 // The dashboard is the first thing seen after signing in, so this is where the
 // hiker is asked.
@@ -146,9 +146,9 @@ async function answerReroute(hike, act, btn) {
       const changes = row.trail_changes?.map(c => (
         c.kind === 'relocation' ? { ...c, credited: act === 'keep' } : c)) ?? null;
       if (!row.review_reason && !changes) continue;
-      const [saved] = await updateSegments([row.id], { review_reason: null, trail_changes: changes });
+      const [saved] = await updateHikeSections([row.id], { review_reason: null, trail_changes: changes });
       if (!saved) throw new Error('no row updated: ' + row.id);
-      _allSegments = _allSegments.map(s => (s.id === row.id ? { ...s, ...saved } : s));
+      _allHikeSections = _allHikeSections.map(s => (s.id === row.id ? { ...s, ...saved } : s));
     }
   } catch (e) {
     console.error('Reroute answer not saved:', e);

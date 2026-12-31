@@ -1,8 +1,8 @@
 // All Supabase database calls live here.
 // Requires auth.js to be loaded first (provides window.sb).
 
-async function getAllSegments(userId) {
-  const { data, error } = await sb.from('hike_segments')
+async function getAllHikeSections(userId) {
+  const { data, error } = await sb.from('hike_sections')
     // route_kind is selected because progress counts SPINE mileage only — a
     // Mount Vernon Trail hike must not land in the same total as a C&O mile.
     // This list is explicit, so a new column has to be added here or it never
@@ -18,19 +18,9 @@ async function getAllSegments(userId) {
   return data ?? [];
 }
 
-async function getSegments(userId, trailId) {
-  const { data, error } = await sb.from('hike_segments')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('trail_id', trailId)
-    .order('hiked_date', { ascending: false });
-  if (error) throw error;
-  return data ?? [];
-}
-
-async function addSegment(seg) {
-  const { data, error } = await sb.from('hike_segments')
-    .insert(seg)
+async function addHikeSection(section) {
+  const { data, error } = await sb.from('hike_sections')
+    .insert(section)
     .select()
     .single();
   if (error) throw error;
@@ -40,9 +30,9 @@ async function addSegment(seg) {
 // One hike that crosses between routes becomes several rows — one per
 // continuous span on one route — inserted together so a partial write cannot
 // leave half an outing recorded. They share a hike_group_id.
-async function addSegments(segs) {
-  const { data, error } = await sb.from('hike_segments')
-    .insert(segs)
+async function addHikeSections(sections) {
+  const { data, error } = await sb.from('hike_sections')
+    .insert(sections)
     .select();
   if (error) throw error;
   return data ?? [];
@@ -73,8 +63,8 @@ async function saveUserSettings(userId, settings) {
 
 // The same fields on every row of one hike, in a single request: editing a
 // hike's details only. Returns the updated rows.
-async function updateSegments(ids, fields) {
-  const { data, error } = await sb.from('hike_segments')
+async function updateHikeSections(ids, fields) {
+  const { data, error } = await sb.from('hike_sections')
     .update(fields)
     .in('id', ids)
     .select();
@@ -84,15 +74,15 @@ async function updateSegments(ids, fields) {
 
 // Every row of one hike, in a single request so a failure cannot leave half of
 // an outing behind.
-async function deleteSegments(ids) {
-  const { error } = await sb.from('hike_segments')
+async function deleteHikeSections(ids) {
+  const { error } = await sb.from('hike_sections')
     .delete()
     .in('id', ids);
   if (error) throw error;
 }
 
-async function deleteSegment(id) {
-  const { error } = await sb.from('hike_segments')
+async function deleteHikeSection(id) {
+  const { error } = await sb.from('hike_sections')
     .delete()
     .eq('id', id);
   if (error) throw error;

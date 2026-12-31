@@ -67,20 +67,20 @@ const _round3 = x => Math.round(x * 1000) / 1000;
 // Every projection of one stored hike onto the trails it shares ground with.
 // A hike with no miles (an unlinked cross-route row) has no position on any
 // axis, so it cannot be projected.
-function projectSegment(seg) {
-  if (seg.projected || seg.start_mile == null || seg.end_mile == null) return [];
+function projectHikeSection(section) {
+  if (section.projected || section.start_mile == null || section.end_mile == null) return [];
   // A relocated stretch the hiker has not walked counts on neither trail.
-  return creditedPieces(seg).flatMap(_projectPiece);
+  return creditedPieces(section).flatMap(_projectPiece);
 }
 
-function _projectPiece(seg, piece) {
-  const route = seg.route_id ?? 'main';
-  const lo = Math.min(seg.start_mile, seg.end_mile);
-  const hi = Math.max(seg.start_mile, seg.end_mile);
+function _projectPiece(section, piece) {
+  const route = section.route_id ?? 'main';
+  const lo = Math.min(section.start_mile, section.end_mile);
+  const hi = Math.max(section.start_mile, section.end_mile);
   const out = [];
 
   for (const o of _sharedOverlaps) {
-    const side = seg.trail_id === o.a ? 'a' : seg.trail_id === o.b ? 'b' : null;
+    const side = section.trail_id === o.a ? 'a' : section.trail_id === o.b ? 'b' : null;
     if (!side) continue;
     const other = side === 'a' ? 'b' : 'a';
     const idx = side === 'a' ? 0 : 1;
@@ -98,10 +98,10 @@ function _projectPiece(seg, piece) {
       if (!p1 || !p2) return;
       const otherRoute = run[other + '_route'] ?? 'main';
       out.push({
-        id: `${seg.id}~${o.id}~${k}${piece ? '~' + piece : ''}`,
+        id: `${section.id}~${o.id}~${k}${piece ? '~' + piece : ''}`,
         projected: true,
-        source_id: seg.id,
-        source_trail_id: seg.trail_id,
+        source_id: section.id,
+        source_trail_id: section.trail_id,
         trail_id: o[other],
         // Stored rows write the spine as null; match that so the projected
         // row unions with the trail's own spine rows.
@@ -112,8 +112,8 @@ function _projectPiece(seg, piece) {
         start_lat: p1.lat, start_lng: p1.lon,
         end_lat: p2.lat, end_lng: p2.lon,
         states: null,
-        date_begun: seg.date_begun ?? null,
-        date_completed: seg.date_completed ?? null,
+        date_begun: section.date_begun ?? null,
+        date_completed: section.date_completed ?? null,
         hike_group_id: null,
       });
     });
@@ -123,8 +123,8 @@ function _projectPiece(seg, piece) {
 
 // The rows that belong on `trailId`: its own, plus — when `share` is on —
 // every other trail's hikes projected onto it.
-function segmentsForTrail(allSegments, trailId, share) {
-  const own = allSegments.filter(s => s.trail_id === trailId);
+function hikeSectionsForTrail(allHikeSections, trailId, share) {
+  const own = allHikeSections.filter(s => s.trail_id === trailId);
   if (!share || _sharedOverlaps.length === 0) return own;
   const linked = new Set();
   for (const o of _sharedOverlaps) {
@@ -133,16 +133,16 @@ function segmentsForTrail(allSegments, trailId, share) {
   }
   if (linked.size === 0) return own;
   const projected = [];
-  for (const s of allSegments) {
+  for (const s of allHikeSections) {
     if (!linked.has(s.trail_id)) continue;
-    for (const p of projectSegment(s)) if (p.trail_id === trailId) projected.push(p);
+    for (const p of projectHikeSection(s)) if (p.trail_id === trailId) projected.push(p);
   }
   return own.concat(projected);
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    projectSegment, segmentsForTrail,
+    projectHikeSection, hikeSectionsForTrail,
     _setOverlaps: o => { _sharedOverlaps = o; },
   };
 }

@@ -8,7 +8,7 @@
 //              (a future badge, say) must filter on it.
 // image: null → the card shows `mark` as text instead of a logo.
 // dataVersion: the date this trail's line or mile axis last changed. Stamped on
-//              every hike logged (hike_segments.axis_version). Change it in the
+//              every hike logged (hike_sections.axis_version). Change it in the
 //              same commit as the data, then re-measure the hikes: see "When
 //              trail data changes" in CLAUDE.md.
 // mileNote / mileLabel → override the NOBO wording for trails whose miles
@@ -64,7 +64,7 @@ const TRAILS = [
     metaFile: 'iat_meta.json',
     name: 'Ice Age Trail',
     color: '#4a7c59',
-    totalMiles: 1153.1, // certified segments + connecting routes, both hikeable — see CLAUDE.md
+    totalMiles: 1153.1, // certified sections + connecting routes, both hikeable — see CLAUDE.md
     image: 'ice_age_trail_logo.jpg',
     states: ['WI'],
     termini: ['Potawatomi SP, WI', 'Interstate SP, WI'],
@@ -86,7 +86,7 @@ const TRAILS = [
     metaFile: 'net_meta.json',
     name: 'New England Trail',
     color: '#4a7c59',
-    totalMiles: 235, // official NPS/newenglandtrail.org figure; our own geometry (208.3mi via mile markers, ~184mi via raw geometry) predates trail extensions and undersamples the MA segment — see CLAUDE.md
+    totalMiles: 235, // official NPS/newenglandtrail.org figure; our own geometry (208.3mi via mile markers, ~184mi via raw geometry) predates trail extensions and undersamples the MA section — see CLAUDE.md
     image: 'new_england_trail-logo.png',
     states: ['CT','MA'],
     termini: ['Long Island Sound, CT', 'NH border, MA'],

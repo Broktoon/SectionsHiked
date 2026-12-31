@@ -454,7 +454,7 @@ function splitAtTJunctions(parts) {
     // Dashed connectors across documented gaps. route_id "roadwalk" is the
     // non-hikeable sense: map.js styles it dashed and skips it when building the
     // hikeable spine, so this makes the break visible without adding mileage or
-    // becoming something a segment can be logged against.
+    // becoming something a section can be logged against.
     let connectorCount = 0;
     for (const g of gaps) {
         if (!g.known?.connector) continue;

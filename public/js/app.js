@@ -2,7 +2,7 @@
 // Requires auth.js, db.js, trails.js, and map.js to be loaded first.
 
 let _currentUser = null;
-let _allSegments = [];
+let _allHikeSections = [];
 let _currentTrail = null;
 let _pendingStart = null;
 let _pendingEnd = null;
@@ -31,8 +31,8 @@ let _settingsSaveable = true;
 
 // The rows shown and counted on one trail: its own, plus other trails' hikes
 // projected onto it when the hiker has chosen to share overlapping miles.
-function trailSegments(trailId) {
-  return segmentsForTrail(_allSegments, trailId, _settings.share_overlapping_miles);
+function trailHikeSections(trailId) {
+  return hikeSectionsForTrail(_allHikeSections, trailId, _settings.share_overlapping_miles);
 }
 
 const TRAIL_GROUPS = [
@@ -67,19 +67,19 @@ function haversine(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.asin(Math.sqrt(a));
 }
 
-function segmentMiles(seg) {
-  if (seg.start_mile != null && seg.end_mile != null) {
-    return Math.abs(seg.end_mile - seg.start_mile);
+function hikeSectionMiles(section) {
+  if (section.start_mile != null && section.end_mile != null) {
+    return Math.abs(section.end_mile - section.start_mile);
   }
-  return haversine(seg.start_lat, seg.start_lng, seg.end_lat, seg.end_lng);
+  return haversine(section.start_lat, section.start_lng, section.end_lat, section.end_lng);
 }
 
 // Trail miles covered on the ground as it was when hiked. The same as the span
 // on the mile axis until a stretch is relocated: progress then follows the new
 // line, while this keeps what was walked (see "When trail data changes" in
 // CLAUDE.md). For describing a hike, never for progress.
-function hikedMiles(seg) {
-  return seg.hiked_miles ?? segmentMiles(seg);
+function hikedMiles(section) {
+  return section.hiked_miles ?? hikeSectionMiles(section);
 }
 
 // Progress counts SPINE mileage only, against the trail's spine-length
@@ -91,8 +91,8 @@ function hikedMiles(seg) {
 // complete; spine plus every alternate and side route) read route_kind
 // directly. Rows written before the column existed default to 'spine', which
 // is right: no trail offered a loggable off-spine route until Potomac Heritage.
-function isSpineSegment(seg) {
-  return (seg.route_kind ?? 'spine') === 'spine';
+function isSpineHikeSection(section) {
+  return (section.route_kind ?? 'spine') === 'spine';
 }
 
 // Total length of a set of [lo, hi] mile spans, counting ground once however
@@ -101,9 +101,9 @@ function isSpineSegment(seg) {
 // starts.
 //
 // Spans that merely TOUCH (…310.1][310.1…) merge, which is the normal case
-// when one segment is entered as the continuation of another. Spans separated
+// when one section is entered as the continuation of another. Spans separated
 // by any real distance do not, and no tolerance is applied to close small
-// gaps: an unwalked quarter mile between two segments is unwalked, and
+// gaps: an unwalked quarter mile between two sections is unwalked, and
 // absorbing it would be inventing a fact the hiker never stated.
 function _unionSpanMiles(spans) {
   if (spans.length === 0) return 0;
@@ -124,15 +124,15 @@ function _unionSpanMiles(spans) {
 
 // Miles of SPINE actually covered — ground, not rows.
 //
-// This used to sum each row's own length, so two segments overlapping by a
+// This used to sum each row's own length, so two sections overlapping by a
 // mile reported that mile twice and progress could run past 100%. Overlap was
-// awkward to create while saved segment lines swallowed map taps; once they
+// awkward to create while saved section lines swallowed map taps; once they
 // stopped, it became one tap away.
 //
 // Spans are unioned per trail AND per route, because a mile number only means
 // something on one axis: a side route's mile restarts at zero, so its mile 3
 // and the spine's mile 3 are hundreds of miles apart and must never merge.
-// isSpineSegment has already dropped off-spine rows, but rows written before
+// isSpineHikeSection has already dropped off-spine rows, but rows written before
 // route_kind existed default to 'spine', so keying on the route as well is a
 // cheap guard against one of those actually being elsewhere.
 //
@@ -151,19 +151,19 @@ function _unionSpanMiles(spans) {
 // their straight-line distance. Two such rows over the same ground will still
 // double-count; that is the honest limit of a row that states no miles, and
 // dropping them would be worse.
-function spineMiles(segments) {
+function spineMiles(sections) {
   const byAxis = new Map();
   let unplaced = 0;
 
-  for (const seg of segments) {
-    if (!isSpineSegment(seg)) continue;
-    if (seg.start_mile == null || seg.end_mile == null) {
-      unplaced += segmentMiles(seg);
+  for (const section of sections) {
+    if (!isSpineHikeSection(section)) continue;
+    if (section.start_mile == null || section.end_mile == null) {
+      unplaced += hikeSectionMiles(section);
       continue;
     }
-    const key = (seg.trail_id ?? '') + '|' + (seg.route_id ?? 'main');
+    const key = (section.trail_id ?? '') + '|' + (section.route_id ?? 'main');
     if (!byAxis.has(key)) byAxis.set(key, []);
-    for (const part of creditedPieces(seg)) {
+    for (const part of creditedPieces(section)) {
       byAxis.get(key).push([
         Math.min(part.start_mile, part.end_mile),
         Math.max(part.start_mile, part.end_mile),
@@ -184,7 +184,7 @@ function formatDate(dateStr) {
 }
 
 function _trailCardHtml(trail) {
-  const miles = spineMiles(trailSegments(trail.id));
+  const miles = spineMiles(trailHikeSections(trail.id));
   const pct = Math.min(100, (miles / trail.totalMiles) * 100);
   const statsText = miles > 0
     ? `${miles.toFixed(1)} of ${trail.totalMiles.toLocaleString()} mi &mdash; ${pct < 0.1 ? '<0.1' : pct.toFixed(1)}%`
@@ -224,7 +224,7 @@ function renderDashboard() {
   });
 }
 
-function renderTrailInfo(trail, segments) {
+function renderTrailInfo(trail, sections) {
   // Trail facts
   const statesText = trail.states.length === 1
     ? trail.states[0]
@@ -236,7 +236,7 @@ function renderTrailInfo(trail, segments) {
   document.getElementById('info-end').textContent = trail.termini[1];
 
   // Progress facts
-  const miles = spineMiles(segments);
+  const miles = spineMiles(sections);
   const pct = Math.min(100, (miles / trail.totalMiles) * 100);
 
   document.getElementById('info-hiked').textContent =
@@ -246,12 +246,12 @@ function renderTrailInfo(trail, segments) {
   // Count hikes, not rows: one hike can be several rows, either split where it
   // crossed routes or projected here from another trail. Same grouping as the
   // hike log, so this always matches its "See all N hikes".
-  const sessions = groupHikes(segments, _allSegments).length;
+  const sessions = groupHikes(sections, _allHikeSections).length;
   document.getElementById('info-sessions').textContent =
     sessions > 0 ? sessions : '—';
 
   const dates = [...new Set(
-    segments.filter(s => s.date_begun).map(s => s.date_begun)
+    sections.filter(s => s.date_begun).map(s => s.date_begun)
   )].sort();
   document.getElementById('info-days').textContent =
     dates.length > 0 ? dates.length : '—';
@@ -304,7 +304,7 @@ async function showTrail(trailId) {
 
   exitSelectMode();
   exitFormMode();
-  closeSegmentDrawer();
+  closeHikeSectionDrawer();
   _endEdit();
   _currentTrail = trail;
 
@@ -319,9 +319,9 @@ async function showTrail(trailId) {
     el.textContent = trail.mileLabel ?? DEFAULT_MILE_LABEL;
   });
 
-  const segments = trailSegments(trailId);
-  renderTrailInfo(trail, segments);
-  if (!await loadTrail(trail, segments)) return;   // another trail was opened
+  const sections = trailHikeSections(trailId);
+  renderTrailInfo(trail, sections);
+  if (!await loadTrail(trail, sections)) return;   // another trail was opened
   // Refit rather than only invalidating: the first fit inside loadTrail ran
   // before this view had its real size, and invalidateSize keeps the old zoom.
   requestAnimationFrame(() => {
@@ -336,7 +336,7 @@ async function showTrail(trailId) {
 function showDashboard() {
   exitSelectMode();
   exitFormMode();
-  closeSegmentDrawer();
+  closeHikeSectionDrawer();
   _endEdit();
   _currentTrail = null;
   document.getElementById('map-view').classList.add('hidden');
@@ -371,7 +371,7 @@ function _addFloraEntry() {
 
 // `start` and `end` are null when editing a hike's details only; its points
 // stay as they are and the summary describes the hike as saved.
-function openSegmentDrawer(start, end, states) {
+function openHikeSectionDrawer(start, end, states) {
   _pendingStart = start;
   _pendingEnd = end;
   _pendingStates = states ?? null;
@@ -393,7 +393,7 @@ function openSegmentDrawer(start, end, states) {
     summary = `~${miles.toFixed(1)} mi`;
   }
   if (start && states) summary += ` · ${states}`;
-  document.getElementById('drawer-segment-summary').textContent = summary;
+  document.getElementById('drawer-section-summary').textContent = summary;
 
   const today = new Date().toISOString().slice(0, 10);
   document.getElementById('drawer-date-begun').value = today;
@@ -409,30 +409,30 @@ function openSegmentDrawer(start, end, states) {
   if (_edit) _fillDrawerFromHike(_edit.info);
   _renderFloraChips();
 
-  document.querySelector('#segment-drawer .drawer-title').textContent =
-    _edit ? 'Edit Hike' : 'Track a Segment';
+  document.querySelector('#section-drawer .drawer-title').textContent =
+    _edit ? 'Edit Hike' : 'Track a Section';
   const saveBtn = document.getElementById('drawer-save-btn');
   saveBtn.disabled = false;
   saveBtn.textContent = _edit ? 'Save changes' : 'Save';
 
-  const drawer = document.getElementById('segment-drawer');
+  const drawer = document.getElementById('section-drawer');
   drawer.classList.remove('hidden');
   requestAnimationFrame(() => requestAnimationFrame(() => drawer.classList.add('open')));
 }
 
-function closeSegmentDrawer() {
+function closeHikeSectionDrawer() {
   if (!_drawerOpen) return;
   _drawerOpen = false;
-  const drawer = document.getElementById('segment-drawer');
+  const drawer = document.getElementById('section-drawer');
   drawer.classList.remove('open');
   drawer.addEventListener('transitionend', () => drawer.classList.add('hidden'), { once: true });
 }
 
-function cancelSegment() {
+function cancelHikeSection() {
   if (_edit) { cancelEditHike(); return; }
   exitSelectMode();
   exitFormMode();
-  closeSegmentDrawer();
+  closeHikeSectionDrawer();
 }
 
 // The drawer's fields, as stored. Null when the required start date is missing.
@@ -466,7 +466,7 @@ function _drawerDetails() {
 }
 
 // The rows one hike between _pendingStart and _pendingEnd is stored as.
-function _segmentRows(details) {
+function _hikeSectionRows(details) {
   const common = { user_id: _currentUser.id, trail_id: _currentTrail.id, ...details };
 
   // One row is one continuous span on ONE route. A hike whose ends sit on
@@ -493,7 +493,7 @@ function _segmentRows(details) {
       // perfectly reasonable hike, so it is accepted as a single row instead,
       // with NO mile values. That is the honest record: the two ends are on
       // different axes, so there is no on-trail distance to state, and
-      // segmentMiles falls back to straight-line distance when miles are null.
+      // hikeSectionMiles falls back to straight-line distance when miles are null.
       legs = [{
         route_id: startRoute, route_kind: _pendingStart.route_kind ?? 'spine',
         start: { ..._pendingStart, mile: null },
@@ -526,32 +526,32 @@ function _segmentRows(details) {
     hike_group_id: groupId,
     states: leg.unlinked ? _pendingStates
       : (legs.length === 1 ? _pendingStates
-        : _getStatesForSegment(leg.start.mile, leg.end.mile, leg.route_id)),
+        : _getStatesForHikeSection(leg.start.mile, leg.end.mile, leg.route_id)),
   }));
 
   return rows;
 }
 
-async function saveSegment() {
+async function saveHikeSection() {
   const details = _drawerDetails();
   if (!details) return;
   if (_edit) { saveEditedHike(details); return; }
-  const rows = _segmentRows(details);
+  const rows = _hikeSectionRows(details);
 
   const saveBtn = document.getElementById('drawer-save-btn');
   saveBtn.disabled = true;
   saveBtn.textContent = 'Saving…';
 
   try {
-    const saved = rows.length === 1 ? [await addSegment(rows[0])] : await addSegments(rows);
+    const saved = rows.length === 1 ? [await addHikeSection(rows[0])] : await addHikeSections(rows);
     for (const row of saved) {
-      _allSegments.push(row);
-      addSegmentToMap(row);
+      _allHikeSections.push(row);
+      addHikeSectionToMap(row);
     }
-    if (saved.length > 1) addSegmentJoiners(saved);
+    if (saved.length > 1) addHikeSectionJoiners(saved);
     exitSelectMode();
-    closeSegmentDrawer();
-    renderTrailInfo(_currentTrail, trailSegments(_currentTrail.id));
+    closeHikeSectionDrawer();
+    renderTrailInfo(_currentTrail, trailHikeSections(_currentTrail.id));
     renderDashboard();
   } catch (e) {
     const errEl = document.getElementById('drawer-error');
@@ -607,14 +607,14 @@ function _buildStateOptions(selectEl) {
 }
 
 function _showModeToggle() {
-  document.getElementById('track-segment-btn').classList.add('hidden');
+  document.getElementById('track-section-btn').classList.add('hidden');
   document.getElementById('track-mode-toggle').classList.remove('hidden');
 }
 
 function _hideModeToggle() {
   document.getElementById('track-mode-toggle').classList.add('hidden');
   // While editing, the Track button stays away: this is not a new hike.
-  document.getElementById('track-segment-btn').classList.toggle('hidden', !!_edit);
+  document.getElementById('track-section-btn').classList.toggle('hidden', !!_edit);
 }
 
 function enterFormMode() {
@@ -654,7 +654,7 @@ function exitFormMode() {
   if (!_formModeActive) return;
   _formModeActive = false;
   document.getElementById('form-mode-panel').classList.add('hidden');
-  document.getElementById('track-segment-btn').classList.toggle('hidden', !!_edit);
+  document.getElementById('track-section-btn').classList.toggle('hidden', !!_edit);
 }
 
 function _previewAndContinue() {
@@ -700,33 +700,33 @@ function _previewAndContinue() {
     return;
   }
 
-  // Hide form panel, draw map preview, open metadata drawer (via onSegmentChosen callback)
+  // Hide form panel, draw map preview, open metadata drawer (via onHikeSectionChosen callback)
   exitFormMode();
   enterFormPreview(startSnap, endSnap);
 }
 
-function initSegmentTracking() {
-  onSegmentChosen = function(start, end, states) {
-    openSegmentDrawer(start, end, states);
+function initHikeSectionTracking() {
+  onHikeSectionChosen = function(start, end, states) {
+    openHikeSectionDrawer(start, end, states);
   };
 
-  onSegmentDelete = async function(id, layer, seg) {
-    if (seg && seg.projected) {
-      const from = TRAILS.find(t => t.id === seg.source_trail_id);
-      const name = from ? from.name : seg.source_trail_id;
+  onHikeSectionDelete = async function(id, layer, section) {
+    if (section && section.projected) {
+      const from = TRAILS.find(t => t.id === section.source_trail_id);
+      const name = from ? from.name : section.source_trail_id;
       if (!confirm(`This hike was logged on the ${name}. Deleting it removes it from both trails.`)) return;
     }
     try {
-      await deleteSegment(id);
-      _allSegments = _allSegments.filter(s => s.id !== id);
+      await deleteHikeSection(id);
+      _allHikeSections = _allHikeSections.filter(s => s.id !== id);
       if (_currentTrail) {
-        const segs = trailSegments(_currentTrail.id);
+        const sections = trailHikeSections(_currentTrail.id);
         // Redraw rather than drop one layer: a shared hike can show here as
         // several rows (one per route it crosses), all from the one deleted.
-        redrawSegments(segs);
-        renderTrailInfo(_currentTrail, segs);
+        redrawHikeSections(sections);
+        renderTrailInfo(_currentTrail, sections);
       } else {
-        removeSegmentLayer(layer);
+        removeHikeSectionLayer(layer);
       }
       renderDashboard();
     } catch (e) {
@@ -734,7 +734,7 @@ function initSegmentTracking() {
     }
   };
 
-  document.getElementById('track-segment-btn').addEventListener('click', () => {
+  document.getElementById('track-section-btn').addEventListener('click', () => {
     if (_currentTrail) _showModeToggle();
   });
 
@@ -762,7 +762,7 @@ function initSegmentTracking() {
     if (!_edit) return;
     document.getElementById('track-mode-toggle').classList.add('hidden');
     _edit.detailsOnly = true;
-    openSegmentDrawer(null, null, null);
+    openHikeSectionDrawer(null, null, null);
   });
   document.getElementById('select-continue-btn').addEventListener('click', continueEditPoints);
   document.getElementById('edit-cancel-btn').addEventListener('click', cancelEditHike);
@@ -770,16 +770,16 @@ function initSegmentTracking() {
     document.getElementById('select-continue-btn').disabled = !ok;
   };
 
-  document.getElementById('form-mode-cancel-btn').addEventListener('click', cancelSegment);
+  document.getElementById('form-mode-cancel-btn').addEventListener('click', cancelHikeSection);
   document.getElementById('form-preview-btn').addEventListener('click', _previewAndContinue);
 
-  document.getElementById('select-cancel-btn').addEventListener('click', cancelSegment);
-  document.getElementById('drawer-cancel-btn').addEventListener('click', cancelSegment);
-  document.getElementById('drawer-close-btn').addEventListener('click', cancelSegment);
+  document.getElementById('select-cancel-btn').addEventListener('click', cancelHikeSection);
+  document.getElementById('drawer-cancel-btn').addEventListener('click', cancelHikeSection);
+  document.getElementById('drawer-close-btn').addEventListener('click', cancelHikeSection);
 
   document.getElementById('drawer-form').addEventListener('submit', e => {
     e.preventDefault();
-    saveSegment();
+    saveHikeSection();
   });
 
   document.getElementById('flora-add-btn').addEventListener('click', _addFloraEntry);
@@ -788,7 +788,7 @@ function initSegmentTracking() {
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') cancelSegment();
+    if (e.key === 'Escape') cancelHikeSection();
   });
 }
 
@@ -848,10 +848,10 @@ function _fillDrawerFromHike(info) {
 // back as it was: { trailId, filter }.
 async function startEditHike(hike, back) {
   const group = hike.info.hike_group_id;
-  const ids = _allSegments
+  const ids = _allHikeSections
     .filter(s => hike.stored.has(s.id) || (group && s.hike_group_id === group))
     .map(s => s.id);
-  const rows = _allSegments.filter(s => ids.includes(s.id));
+  const rows = _allHikeSections.filter(s => ids.includes(s.id));
   const trailId = hike.loggedOn;
 
   await showTrail(trailId);
@@ -873,8 +873,8 @@ async function startEditHike(hike, back) {
   // The hike is drawn by its handles and preview while it is edited, not as
   // a saved line underneath them.
   const editing = new Set(ids);
-  redrawSegments(trailSegments(trailId).filter(s => !editing.has(s.source_id ?? s.id)));
-  focusSegments(rows, { keep: true });
+  redrawHikeSections(trailHikeSections(trailId).filter(s => !editing.has(s.source_id ?? s.id)));
+  focusHikeSections(rows, { keep: true });
 
   document.getElementById('edit-banner-text').textContent =
     `Editing your hike of ${_hikeDateText(hike)} (${_hikeMilesText(hike)})`;
@@ -898,7 +898,7 @@ function _endEdit() {
   _edit = null;
   exitSelectMode();
   exitFormMode();
-  closeSegmentDrawer();
+  closeHikeSectionDrawer();
   _hideModeToggle();
   document.getElementById('edit-banner').classList.add('hidden');
   document.getElementById('mode-details-btn').classList.add('hidden');
@@ -906,7 +906,7 @@ function _endEdit() {
   formBtn.disabled = false;
   formBtn.title = '';
   _clearFocusHalo();
-  if (_currentTrail) redrawSegments(trailSegments(_currentTrail.id));
+  if (_currentTrail) redrawHikeSections(trailHikeSections(_currentTrail.id));
 }
 
 function cancelEditHike() {
@@ -927,19 +927,19 @@ async function saveEditedHike(details) {
   let warning = null;
   try {
     if (edit.detailsOnly) {
-      const updated = await updateSegments(edit.ids, details);
+      const updated = await updateHikeSections(edit.ids, details);
       const byId = new Map(updated.map(r => [r.id, r]));
-      _allSegments = _allSegments.map(s => byId.has(s.id) ? { ...s, ...byId.get(s.id) } : s);
+      _allHikeSections = _allHikeSections.map(s => byId.has(s.id) ? { ...s, ...byId.get(s.id) } : s);
     } else {
-      const rows = _segmentRows(details).map(r => (
+      const rows = _hikeSectionRows(details).map(r => (
         edit.info.created_at ? { ...r, created_at: edit.info.created_at } : r));
-      const saved = await addSegments(rows);
-      _allSegments.push(...saved);
+      const saved = await addHikeSections(rows);
+      _allHikeSections.push(...saved);
       key = saved[0].hike_group_id ?? saved[0].id;
       try {
-        await deleteSegments(edit.ids);
+        await deleteHikeSections(edit.ids);
         const gone = new Set(edit.ids);
-        _allSegments = _allSegments.filter(s => !gone.has(s.id));
+        _allHikeSections = _allHikeSections.filter(s => !gone.has(s.id));
       } catch (e) {
         console.error('Old copy not removed:', e);
         warning = 'Your changes were saved, but the old copy of this hike couldn’t be removed. '
@@ -986,9 +986,9 @@ function _closeSettings() {
 function _applySettings() {
   renderDashboard();
   if (_currentTrail) {
-    const segs = trailSegments(_currentTrail.id);
-    renderTrailInfo(_currentTrail, segs);
-    if (typeof redrawSegments === 'function') redrawSegments(segs);
+    const sections = trailHikeSections(_currentTrail.id);
+    renderTrailInfo(_currentTrail, sections);
+    if (typeof redrawHikeSections === 'function') redrawHikeSections(sections);
   }
   if (isHikeLogOpen()) { renderHikeLog(); syncLogMap(); }
 }
@@ -1035,17 +1035,17 @@ function initSettings() {
 
 async function initApp(user) {
   _currentUser = user;
-  const [segments, settings] = await Promise.all([
-    getAllSegments(user.id).catch(e => { console.error('Failed to load segments:', e); return []; }),
+  const [sections, settings] = await Promise.all([
+    getAllHikeSections(user.id).catch(e => { console.error('Failed to load sections:', e); return []; }),
     getUserSettings(user.id),
     loadSharedMiles(),
   ]);
-  _allSegments = segments;
+  _allHikeSections = sections;
   _settingsSaveable = settings !== null;
   _settings = { ...SETTINGS_DEFAULTS, ...(settings ?? {}) };
   renderDashboard();
   initTrailSelector();
-  initSegmentTracking();
+  initHikeSectionTracking();
   initHikeLog();
   initSettings();
 }

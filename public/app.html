@@ -67,7 +67,7 @@
       <!-- Instructions — always visible above map and stats -->
       <div class="track-instructions">
         <div class="container">
-          <p>Track segments you've hiked using <strong>Map mode</strong> (tap two points on the trail) or <strong>Form mode</strong> (enter start and end mile markers). <span id="mile-note">Miles are northbound (NOBO) — the same numbers on trail signs and in guidebooks like the AWOL.</span></p>
+          <p>Track sections you've hiked using <strong>Map mode</strong> (tap two points on the trail) or <strong>Form mode</strong> (enter start and end mile markers). <span id="mile-note">Miles are northbound (NOBO) — the same numbers on trail signs and in guidebooks like the AWOL.</span></p>
         </div>
       </div>
 
@@ -88,8 +88,8 @@
             <button class="select-cancel-btn" id="select-cancel-btn" type="button">Cancel</button>
           </div>
           <div id="map"></div>
-          <button class="track-segment-fab" id="track-segment-btn" type="button">
-            + Track a Segment
+          <button class="track-section-fab" id="track-section-btn" type="button">
+            + Track a Section
           </button>
           <div class="track-mode-toggle hidden" id="track-mode-toggle">
             <button class="mode-btn" id="mode-map-btn" type="button">Map</button>
@@ -103,7 +103,7 @@
       <!-- Form mode panel — inline below map, above stats -->
       <div id="form-mode-panel" class="form-mode-panel hidden">
         <div class="container">
-          <div class="form-mode-heading">Enter Segment</div>
+          <div class="form-mode-heading">Enter Section</div>
           <div class="form-mode-row">
             <div class="form-endpoint-group">
               <div class="form-endpoint-label">Start</div>
@@ -260,14 +260,14 @@
     document.getElementById('signout-btn').addEventListener('click', signOut);
   </script>
 
-  <!-- Segment drawer — slides up after both map points are selected -->
-  <div class="segment-drawer hidden" id="segment-drawer">
+  <!-- Section drawer — slides up after both map points are selected -->
+  <div class="section-drawer hidden" id="section-drawer">
     <div class="drawer-handle"></div>
     <div class="drawer-header">
-      <div class="drawer-title">Track a Segment</div>
+      <div class="drawer-title">Track a Section</div>
       <button class="drawer-close-btn" id="drawer-close-btn" type="button" aria-label="Close">&#10005;</button>
     </div>
-    <div class="drawer-summary" id="drawer-segment-summary"></div>
+    <div class="drawer-summary" id="drawer-section-summary"></div>
     <div class="form-error hidden" id="drawer-error"></div>
     <form id="drawer-form" novalidate>
       <div class="drawer-row">

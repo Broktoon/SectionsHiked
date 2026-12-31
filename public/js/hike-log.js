@@ -1,6 +1,6 @@
 // hike-log.js — the "Recent hikes" list on a trail page and the Hike Log screen.
 //
-// Both work from the rows app.js already holds in memory (_allSegments), so
+// Both work from the rows app.js already holds in memory (_allHikeSections), so
 // there is no paging and nothing extra to load.
 //
 // A HIKE IS NOT ALWAYS ONE ROW. An outing that crosses between routes is stored
@@ -17,10 +17,10 @@
 // Notes and flora/fauna are free text typed by the user: anything that goes
 // into innerHTML must pass through escapeHtml().
 //
-// Uses globals from app.js (_allSegments, _currentTrail, trailSegments,
+// Uses globals from app.js (_allHikeSections, _currentTrail, trailHikeSections,
 // hikedMiles, formatDate, showTrail, showDashboard, renderDashboard,
-// renderTrailInfo), map.js (loadTrail, refitTrail, redrawSegments,
-// focusSegments, onSegmentPick), reroutes.js and db.js.
+// renderTrailInfo), map.js (loadTrail, refitTrail, redrawHikeSections,
+// focusHikeSections, onHikeSectionPick), reroutes.js and db.js.
 
 const RECENT_HIKE_COUNT = 3;
 
@@ -87,7 +87,7 @@ function groupHikes(rows, allRows) {
 }
 
 function hikesForTrail(trailId) {
-  return groupHikes(trailSegments(trailId), _allSegments);
+  return groupHikes(trailHikeSections(trailId), _allHikeSections);
 }
 
 // ------------------------------------------------------------ describing one
@@ -188,7 +188,7 @@ function renderRecentHikes(trail) {
   }).join('');
 
   list.querySelectorAll('.hike-row').forEach(btn => {
-    btn.addEventListener('click', () => focusSegments(recent[Number(btn.dataset.idx)].rows));
+    btn.addEventListener('click', () => focusHikeSections(recent[Number(btn.dataset.idx)].rows));
   });
 }
 
@@ -203,7 +203,7 @@ function isHikeLogOpen() {
 function showHikeLog(trailId) {
   exitSelectMode();
   exitFormMode();
-  closeSegmentDrawer();
+  closeHikeSectionDrawer();
   _setLogMapLoading(false);
   _logReturnTrailId = trailId ?? null;
   _logFilter = trailId ?? '';
@@ -222,7 +222,7 @@ function hideHikeLog() {
   document.getElementById('log-view').classList.add('hidden');
   // Hand the map back to the trail page, in its place before the Track button.
   document.querySelector('.map-container')
-    .insertBefore(document.getElementById('map'), document.getElementById('track-segment-btn'));
+    .insertBefore(document.getElementById('map'), document.getElementById('track-section-btn'));
 }
 
 const _selectedHike = () => _logHikes.find(h => h.key === _logSelected) ?? null;
@@ -243,7 +243,7 @@ async function syncLogMap() {
   if (_currentTrail?.id !== trailId) {
     _currentTrail = TRAILS.find(t => t.id === trailId);
     _setLogMapLoading(true);
-    const loaded = await loadTrail(_currentTrail, trailSegments(trailId));
+    const loaded = await loadTrail(_currentTrail, trailHikeSections(trailId));
     if (!loaded) return;              // a newer pick took over; it finishes up
     _setLogMapLoading(false);
     if (!isHikeLogOpen()) return;
@@ -251,7 +251,7 @@ async function syncLogMap() {
     return;
   }
   if (_logMapLoading) return;         // that load ends by coming back here
-  if (hike) focusSegments(hike.rows, { keep: true });
+  if (hike) focusHikeSections(hike.rows, { keep: true });
   else refitTrail();
 }
 
@@ -294,16 +294,16 @@ function selectHike(key, { fromMap = false } = {}) {
 }
 
 // A tap on a hike drawn on the log's map selects it in the list.
-function _pickFromMap(seg) {
+function _pickFromMap(section) {
   if (!isHikeLogOpen()) return false;
-  const hike = _logHikes.find(h => h.stored.has(seg.source_id ?? seg.id));
+  const hike = _logHikes.find(h => h.stored.has(section.source_id ?? section.id));
   if (hike) selectHike(hike.key, { fromMap: true });
   return true;
 }
 
 function _renderLogFilter() {
   const select = document.getElementById('log-trail-filter');
-  const used = TRAILS.filter(t => t.id === _logFilter || trailSegments(t.id).length > 0);
+  const used = TRAILS.filter(t => t.id === _logFilter || trailHikeSections(t.id).length > 0);
   select.innerHTML = '<option value="">All trails</option>' + used.map(t =>
     `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
   select.value = _logFilter;
@@ -333,7 +333,7 @@ function renderHikeLog() {
   _renderLogFilter();
   // Across every trail, use the stored rows: a hike shared between two trails
   // is still one hike and is listed once, under the trail it was logged on.
-  const hikes = _logFilter ? hikesForTrail(_logFilter) : groupHikes(_allSegments, _allSegments);
+  const hikes = _logFilter ? hikesForTrail(_logFilter) : groupHikes(_allHikeSections, _allHikeSections);
   _logHikes = hikes;
   if (!_selectedHike()) _logSelected = null;
   const list = document.getElementById('log-list');
@@ -341,7 +341,7 @@ function renderHikeLog() {
     `${hikes.length} hike${hikes.length === 1 ? '' : 's'}`;
 
   if (hikes.length === 0) {
-    list.innerHTML = '<p class="hike-empty">No hikes logged yet. Open a trail and choose “Track a Segment” to add one.</p>';
+    list.innerHTML = '<p class="hike-empty">No hikes logged yet. Open a trail and choose “Track a Section” to add one.</p>';
     return;
   }
 
@@ -400,7 +400,7 @@ function renderHikeLog() {
 async function _deleteHike(hike, btn) {
   // Every stored leg, including any that does not show on the filtered trail.
   const group = hike.info.hike_group_id;
-  const ids = _allSegments
+  const ids = _allHikeSections
     .filter(s => hike.stored.has(s.id) || (group && s.hike_group_id === group))
     .map(s => s.id);
 
@@ -411,7 +411,7 @@ async function _deleteHike(hike, btn) {
   btn.disabled = true;
   btn.textContent = 'Deleting…';
   try {
-    await deleteSegments(ids);
+    await deleteHikeSections(ids);
   } catch (e) {
     console.error('Delete failed:', e);
     btn.disabled = false;
@@ -422,11 +422,11 @@ async function _deleteHike(hike, btn) {
   const scroll = view.scrollTop;
   const position = _logHikes.findIndex(h => h.key === hike.key);
   const gone = new Set(ids);
-  _allSegments = _allSegments.filter(s => !gone.has(s.id));
+  _allHikeSections = _allHikeSections.filter(s => !gone.has(s.id));
   renderDashboard();
   if (_currentTrail) {
-    renderTrailInfo(_currentTrail, trailSegments(_currentTrail.id));
-    redrawSegments(trailSegments(_currentTrail.id));
+    renderTrailInfo(_currentTrail, trailHikeSections(_currentTrail.id));
+    redrawHikeSections(trailHikeSections(_currentTrail.id));
   }
   // Neither the list nor the map moves, so the next hike is right there.
   renderHikeLog();
@@ -443,7 +443,7 @@ function returnToHikeLog(back, key) {
   _logFilter = back?.filter ?? '';
   renderHikeLog();
   if (!_logHikes.some(h => h.key === key)) {
-    const row = _allSegments.find(s => (s.hike_group_id ?? s.id) === key);
+    const row = _allHikeSections.find(s => (s.hike_group_id ?? s.id) === key);
     if (row) { _logFilter = row.trail_id; renderHikeLog(); }
   }
   if (_logHikes.some(h => h.key === key)) selectHike(key, { fromMap: true });
@@ -451,7 +451,7 @@ function returnToHikeLog(back, key) {
 }
 
 function initHikeLog() {
-  onSegmentPick = _pickFromMap;
+  onHikeSectionPick = _pickFromMap;
   document.getElementById('dashboard-log-btn').addEventListener('click', () => showHikeLog());
   document.getElementById('review-notice-btn').addEventListener('click', openFirstReview);
   document.getElementById('recent-see-all').addEventListener('click', () => {

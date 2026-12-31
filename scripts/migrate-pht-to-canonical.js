@@ -22,7 +22,7 @@
 //  1. route_id is renumbered.   main stays; the alternate becomes alt-1; the
 //     171 side routes become side-1..171 in their existing file order. Full
 //     names move to the meta routes[] table. The id to name map is PINNED
-//     there: route_id is a foreign key on every hike_segments row, so a later
+//     there: route_id is a foreign key on every hike_sections row, so a later
 //     rebuild must read these assignments and only append, never renumber.
 //
 //  2. The alternate's mile becomes route-local.   It was interpolated across
@@ -32,7 +32,7 @@
 //     route's own 7.24 reproduces all 145 stored sec_mile values exactly,
 //     because the spine-axis spacing was a uniform 0.203mi interpolation.
 //     app.js already writes dist_mile (the route-local figure) into
-//     hike_segments, so this aligns the data with what was always stored.
+//     hike_sections, so this aligns the data with what was always stored.
 //
 //  3. route_type becomes universal.   10,792 points carried no value; they
 //     become "trail". The three-value vocabulary is trail | roadwalk | water.
@@ -195,7 +195,7 @@ function migrate(points, oldMeta) {
         + 'junction_sec_mile are rebuilt at load by lib/hydrate-points.js.',
       route_ids: 'Numeric ids are PINNED. legacy_route_id on each row records '
         + 'the descriptive id they replaced. route_id is a foreign key on '
-        + 'hike_segments, so a rebuild must reuse these assignments and only '
+        + 'hike_sections, so a rebuild must reuse these assignments and only '
         + 'append new ones.',
       alternate_mile: 'alt-1 (the DC River Trail) carries its own route-local '
         + 'mile. It previously held a mile interpolated across spine miles '

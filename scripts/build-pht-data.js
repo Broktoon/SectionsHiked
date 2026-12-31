@@ -1924,7 +1924,7 @@ async function main() {
 // October 2026 source, this stage reproduces the files those two scripts made
 // byte for byte, apart from trail.built.
 //
-// ROUTE IDS ARE PINNED. route_id is stored on every hike_segments row, but the
+// ROUTE IDS ARE PINNED. route_id is stored on every hike_sections row, but the
 // decomposition names unnamed routes by discovery order (side-unnamed-31), so
 // an upstream edit anywhere could reshuffle them and silently move saved hikes
 // onto other trails. So every rebuilt route is matched to the route already in
@@ -2198,7 +2198,7 @@ function canonicalise(points, legacyMeta, legacyGeojson, pinned) {
         + 'junction_sec_mile are rebuilt at load by lib/hydrate-points.js.',
       route_ids: 'Numeric ids are PINNED. legacy_route_id on each row records '
         + 'the descriptive id they replaced. route_id is a foreign key on '
-        + 'hike_segments, so a rebuild must reuse these assignments and only '
+        + 'hike_sections, so a rebuild must reuse these assignments and only '
         + 'append new ones.',
       alternate_mile: 'alt-1 (the DC River Trail) carries its own route-local '
         + 'mile. It previously held a mile interpolated across spine miles '

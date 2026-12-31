@@ -6,7 +6,7 @@ This file provides guidance to Claude Code when working with code in this reposi
 
 ## Project Overview
 
-**SectionsHiked** is a web app for tracking personal hiking progress on all 11 National Scenic Trails (NSTs). Users sign in, see their overall progress across trails, select a trail to view its map, log hiked segments by clicking points on the map or using a form, and earn badges at milestones.
+**SectionsHiked** is a web app for tracking personal hiking progress on all 11 National Scenic Trails (NSTs). Users sign in, see their overall progress across trails, select a trail to view its map, log hiked sections by clicking points on the map or using a form, and earn badges at milestones.
 
 **Live URL:** https://sections-hiked.davidcurren.workers.dev (development)
 **Custom domain:** SectionsHiked.com — not yet purchased; connect via Cloudflare when ready
@@ -52,7 +52,7 @@ This file provides guidance to Claude Code when working with code in this reposi
 
 ```
 public/                          ← everything served to users
-  app.html                       ← THE APP. Map, trail selector, segment entry.
+  app.html                       ← THE APP. Map, trail selector, section entry.
                                  ← Loads auth.js, db.js, trails.js, map.js, app.js
   auth.html                      ← sign in / sign up
   index.html                     ← marketing landing page, NOT the app
@@ -146,7 +146,7 @@ profiles (
   settings    jsonb not null default '{}'  -- user settings; app supplies defaults
 )                                          -- (migration 20261213000000)
 
-hike_segments (
+hike_sections (
   id              uuid primary key default gen_random_uuid(),
   user_id         uuid references auth.users not null,
   trail_id        text not null,          -- e.g. "appalachian-trail"
@@ -169,8 +169,8 @@ hike_segments (
 
 -- A hike's old values, one row per re-measure. Users read their own; only a
 -- release writes it.
-hike_segment_revisions (
-  id, segment_id, user_id, revised_at, change_type, from_version, to_version,
+hike_section_revisions (
+  id, hike_section_id, user_id, revised_at, change_type, from_version, to_version,
   -- then the old route_id, coordinates, miles, hiked_miles, states, review_reason, trail_changes
 )
 
@@ -279,7 +279,7 @@ Towpath (built canonical from the start).
 alternate-bearing trails need a later pass to adopt it; their existing
 `route_id`/`alt_of` tagging stays valid in the meantime.
 
-### Planned `hike_segments` additions
+### Planned `hike_sections` additions
 
 Agreed, not yet migrated: a `route_kind` column (so a logged hike records which
 route it was on, even though the progress bar ignores non-spine mileage) and a
@@ -366,15 +366,15 @@ relocation yet.
 Mobile and desktop are equal priority. All UI must be fully responsive and touch-friendly. Touch targets minimum 44px. Map controls must be usable with one thumb.
 
 ### Hike Entry — Dual Mode
-Two ways to log a hiked segment, both saving to the same `hike_segments` table:
+Two ways to log a hiked section, both saving to the same `hike_sections` table:
 
 1. **Form mode** (better for mobile): user selects trail section/region and start/end mile from dropdowns → map highlights the selection
-2. **Map click mode** (primary for desktop): user taps/clicks two points on the map → segment snaps to nearest `points.json` entry → segment drawn between them
+2. **Map click mode** (primary for desktop): user taps/clicks two points on the map → section snaps to nearest `points.json` entry → section drawn between them
 
 **Mobile map conflict:** Leaflet tap-to-select and pinch-to-zoom conflict on mobile. Resolve with an explicit mode toggle ("Navigate" vs. "Select") that disables map pan/zoom while in selection mode.
 
 ### Click-to-Trail Snapping
-When a user clicks the map, find the nearest point in `points.json` (haversine distance). The snapping resolution varies by trail (AT 0.1mi, IAT 0.5mi, PHT 0.05mi, C&O 0.01mi). Coarser trails may need UX affordance for users to pick nearby segments.
+When a user clicks the map, find the nearest point in `points.json` (haversine distance). The snapping resolution varies by trail (AT 0.1mi, IAT 0.5mi, PHT 0.05mi, C&O 0.01mi). Coarser trails may need UX affordance for users to pick nearby sections.
 
 ### Trail Colors
 Use `#4a7c59` (forest green) as the primary trail color — distinct from TrailTemps' `#e06060` (red). Hiked sections: `#2ecc71` (bright green). Unhiked: `#4a7c59` at reduced opacity.
@@ -392,7 +392,7 @@ Use `#4a7c59` (forest green) as the primary trail color — distinct from TrailT
 | Ice Age | `trail.geojson`, `points.json`, `iat_meta.json` | Rebuilt 2026-09 from IATA's official `IAT_Segments_CR` layer. **1153.1mi** (701.6 certified + 451.4 connecting), 126 sections. Main spine follows the **east bifurcation**; Baraboo is the alternate (`route_id: "west-alt"`, 80.6mi). Connecting routes are hikeable and count toward mileage — tagged `route_type: "roadwalk"`, rendered dashed. Opposite of Natchez. Full source and build notes in TrailTemps CLAUDE.md, "IAT Geometry Source" |
 | Natchez Trace | `trail.geojson`, `points.json` | 5 disconnected sections |
 | New England | `trail.geojson`, `points.json`, `net_meta.json` | Rebuilt 2026-09 from the NPS `NEEN_BND_NationalScenicTrailCenterline_ln` layer (CFPA + AMC survey data) via `scripts/build-net-data.js`. **235.65mi** = 206.81 spine + 28.84 spur; the official 235 total includes the spur. Middletown spur is a dead-end alternate southern terminus (`route_id: "middletown-spur"`, `alt_of: "main-spine"`) joining the spine at mile 16.41, where the Menunkatuck meets the Mattabesett — its mile axis is **appended** (206.81→235.65), not projected, because it substitutes for no stretch of spine (unlike IAT's bifurcation). **The build must split parts at T-junctions before routing**: the Menunkatuck's north end lands 17ft into the *middle* of the 34.97mi Mattabesett line, 6.13mi along it. Without that split the whole line reads as spur, which strands the 6.13mi carrying the main route and opens a phantom 2.98mi "gap" — that bug shipped once. One real gap: **Connecticut River (1.49mi after mile 133.2, Easthampton/South Hadley)**, no pedestrian crossing at all per newenglandtrail.org/thru-hiking — drawn as a dashed connector tagged `route_id: "roadwalk"` (the non-hikeable sense: rendered for continuity, no mileage, no points.json entries) |
-| North Country | `trail.geojson`, `points.json`, `nct_meta.json` | Rebuilt 2026-09 from NCTA's own GIS via `scripts/build-nct-data.js`. **4834.95mi**, 9671 points at **0.5mi**, 8 regions (the states), **0 sections**. Geometry is NCTA `nct_public/2` plus NCTA's own `agol_sht_public/1` for the Superior Hiking Trail, which the centerline omits entirely — that replaces the old build's OSM Overpass injection. Replaces a build whose greedy chainer stranded orphan runs mid-axis: the old geojson had 29 document-order joins over 2mi (worst 360mi), so **a 40mi segment drew as 713mi and a 30mi segment as 904mi**. Roadwalk is ~31% of the trail, hikeable and counted — `route_type: "roadwalk"`, dashed. GeoJSON dropped 19MB → 4.6MB. See "NCT has no sections" and "NCT mile axis" below |
+| North Country | `trail.geojson`, `points.json`, `nct_meta.json` | Rebuilt 2026-09 from NCTA's own GIS via `scripts/build-nct-data.js`. **4834.95mi**, 9671 points at **0.5mi**, 8 regions (the states), **0 sections**. Geometry is NCTA `nct_public/2` plus NCTA's own `agol_sht_public/1` for the Superior Hiking Trail, which the centerline omits entirely — that replaces the old build's OSM Overpass injection. Replaces a build whose greedy chainer stranded orphan runs mid-axis: the old geojson had 29 document-order joins over 2mi (worst 360mi), so **a 40mi section drew as 713mi and a 30mi section as 904mi**. Roadwalk is ~31% of the trail, hikeable and counted — `route_type: "roadwalk"`, dashed. GeoJSON dropped 19MB → 4.6MB. See "NCT has no sections" and "NCT mile axis" below |
 | Pacific Crest | `trail.geojson`, `points.json`, `pct_meta.json` | Rebuilt 2026-09 from PCTA's own GIS via `scripts/build-pct-data.js`. **2655.66mi**, 5313 points at **0.5mi**, 6 regions, 29 letter sections. Mile axis is PCTA's *PCT Mile Markers 2026* layer — the old axis was a simplified line rescaled to an assumed 2653.0 and drifted up to 7mi (worst miles 250–750). **PCTA's letter sections do not follow state lines**: CA Section R runs ~27mi into Oregon, so `state` is computed independently, never from the section prefix. One spine, no alternates, no gaps |
 | Pacific Northwest | `trail.geojson`, `points.json`, `pnt_meta.json` | Rebuilt 2026-09 from the USFS Region 6 centerline via `scripts/build-pnt-data.js`. **1210.95mi**, 2423 points at **0.5mi**, 5 regions, **0 sections**. The old axis was the one inherited axis that was *not* wrong — measured, never rescaled, and cleared to within 0.012mi. It was rebuilt because **the Puget Sound ferry was counted as hiking miles**: the old splitter cut the line at its largest coordinate jump, mid-channel, so 4.87mi was drawn as ferry and **0.93mi of open water stayed solid trail**, both on the axis. The ferry now comes from the source attribute, is drawn dashed with `route_id: "roadwalk"` (non-hikeable sense), and carries no mileage. Roadwalk is ~38% of the trail, hikeable and counted — `route_type: "roadwalk"`, dashed. 17.7mi of `route_type: "cross-country"`. GeoJSON 3.7MB → 0.8MB. See "PNT has no placeable sections" and "The PNT ferry" below |
 | Potomac Heritage | `trail.geojson`, `points.json`, `pht_meta.json` | Rebuilt 2026-10 from the NPS POHE Trail Centerline via `scripts/build-pht-data.js`. **529.14mi** spine, 8486 points at **0.1mi**, 9 regions (5 on the spine), **0 sections**, 1 alternate, 202 side routes. Spine runs Laurel Ridge PA -> GAP -> C&O Canal -> Washington DC by the **City Park route** (Civil War Defenses / Fort Circle, a change from what TrailTemps shipped) -> Southern Maryland -> Point Lookout MD. First trail to carry **`route_kind`** - 299.81mi of disconnected Virginia network is `side`, the 7.24mi DC River Trail is `alternate`. Replaces a legacy pair whose axis was unusable: **34% of its points had no `mile` at all** (`on_spine: false`), Southern Maryland doubled back on itself (mile 23.5 and 210.5 were the same ground) and then jumped **54.3mi** in a straight line to reach DC, and both DC branches were tagged as alternates so the main axis had a 12.3mi hole. Point spacing is finer than every other rebuild **on purpose** - see the build header. Roadwalk is ~31% of the spine, hikeable and counted. The Youghiogheny paddle route (18.55mi) is drawn but carries no mileage, like the PNT ferry. See the PHT sections below |
@@ -683,7 +683,7 @@ was suspicious was the loose endpoint, and that is now explained.
 
 Every NCT point carries `section_id: null` and `section_name: null`. The fields
 are present so a future official scheme drops in without a second migration.
-`sec_mile` is **state-local** — which is what both apps' segment-entry UI already
+`sec_mile` is **state-local** — which is what both apps' section-entry UI already
 asks the user for, and what NCTA's half-mile markers actually measure.
 
 The search that settled it (2026-09-13), so it does not get redone:
@@ -787,7 +787,7 @@ for the two steps joining it to land.
 
 **Consequence to know:** because `map.js` drops `route_id: "roadwalk"` from
 `_trailCoords`, that array has a 5.4mi straight-line jump across the water. A
-logged segment spanning the ferry therefore draws its overlay straight across
+logged section spanning the ferry therefore draws its overlay straight across
 rather than along the ferry's own track. The two differ by 0.4mi over a nearly
 straight crossing, so this is left alone rather than special-casing shared
 `map.js` for one trail.
@@ -983,6 +983,15 @@ Trail geometry for the trails not yet rebuilt was copied from the TrailTemps pro
 - **All auth calls go through `js/auth.js`** — same isolation principle
 - **Leaflet 1.9.4 via CDN** — same version as TrailTemps
 - **Mobile-first CSS** — base styles for mobile, media queries for wider screens
+- **"Section", never "segment"**, on screen, in code and in the database (user
+  decision 2026-12-31, to match the site name). A hiker's logged piece of trail
+  is a **hike section** (`hike_sections`, `hike_section_id`, `_allHikeSections`),
+  because plain `section_id` is the trail data's own named sections. What still
+  says segment, on purpose: other organizations' names (`IAT_Segments_CR`,
+  `SEGMENT`), the `segment_type` property in trail.geojson (TrailTemps reads it),
+  line geometry inside `scripts/build-*.js`, and migrations already applied
+- **`hike_segments` is a temporary view** onto `hike_sections`, for browser tabs
+  open since before the rename. Drop it in the next migration
 - **RLS is the security layer** — never rely on frontend JS to enforce data access rules; always write RLS policies for every table
 - **Do not go live (custom domain) without explicit user approval**
 - **Do not start coding during a design/planning discussion** — wait for explicit go-ahead

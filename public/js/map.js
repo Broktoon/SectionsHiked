@@ -1,7 +1,7 @@
 // Leaflet map setup and trail rendering.
 // Requires Leaflet 1.9.4 (CDN) and trails.js to be loaded first, and the global
 // `haversine` from app.js — this file calls it in _nearestTrailIndex,
-// _latLngClose and _distToSegmentMi but does not define it. `hikedMiles` is
+// _latLngClose and _distToLineMi but does not define it. `hikedMiles` is
 // app.js's too.
 
 let _map = null;
@@ -9,7 +9,7 @@ let _trailLayer = null;
 let _trailCoords = null;   // LatLng[] for run 0 of trail.geojson; set after trail loads
 let _trailTotalMiles = null; // trail.totalMiles for the currently loaded trail
 let _altBranches = {};     // passage id (e.g. "11e") -> { altOf, coords: LatLng[] }; alt-route passages only
-let _segmentLayers = [];
+let _hikeSectionLayers = [];
 let _trailFitBounds = null;  // bounds of the current trail's spine, for refitTrail()
 let _focusHalo = null;        // outline marking the hike chosen from a list
 let _focusTimer = null;
@@ -31,18 +31,18 @@ let _previewLine = null;
 let _selectActive = false;
 
 // Set by app.js; called with (startSnap, endSnap, states) once both points are chosen.
-let onSegmentChosen = null;
+let onHikeSectionChosen = null;
 
-// Set by app.js; called with (segmentId, layer) when user clicks Delete in a segment popup.
-let onSegmentDelete = null;
+// Set by app.js; called with (hikeSectionId, layer) when user clicks Delete in a section popup.
+let onHikeSectionDelete = null;
 
 // Set by app.js; called when the hiker moves an end while editing a hike, so
 // the Continue button can follow whether the two ends are usable.
 let onEditPointsChanged = null;
 
-// Set by hike-log.js; called with (segment) when a saved segment is clicked.
+// Set by hike-log.js; called with (section) when a saved section is clicked.
 // Returning true means the click was used, so no popup opens.
-let onSegmentPick = null;
+let onHikeSectionPick = null;
 
 function initMap() {
   if (_map) return;
@@ -173,11 +173,11 @@ function _nearestIndexInArray(coords, lat, lng) {
   return { idx: bestIdx, dist: bestDist };
 }
 
-// Perpendicular distance from a point to the segment AB, in miles. Distance to
+// Perpendicular distance from a point to the line AB, in miles. Distance to
 // the nearest vertex is not a substitute: where a branch is digitised sparsely
 // (road walks can run 0.04mi between vertices) a point sitting exactly on the
 // line can still be 150ft from every vertex of it.
-function _distToSegmentMi(lat, lng, A, B) {
+function _distToLineMi(lat, lng, A, B) {
   const kx = Math.cos(lat * Math.PI / 180);
   const ax = (A.lng - lng) * kx, ay = A.lat - lat;
   const bx = (B.lng - lng) * kx, by = B.lat - lat;
@@ -191,7 +191,7 @@ function _distToSegmentMi(lat, lng, A, B) {
 function _distToPathMi(coords, lat, lng) {
   let best = Infinity;
   for (let i = 1; i < coords.length; i++) {
-    const d = _distToSegmentMi(lat, lng, coords[i - 1], coords[i]);
+    const d = _distToLineMi(lat, lng, coords[i - 1], coords[i]);
     if (d < best) { best = d; if (best < 1e-4) break; }
   }
   return best;
@@ -207,7 +207,7 @@ function _branchAt(lat, lng) {
   // match was fine while a trail had two to five branches, but Potomac Heritage
   // has 172 side routes, many of them adjacent or crossing in Virginia — so the
   // two ends of one route could each match a different neighbour, _sliceTrail-
-  // Coords would see two different branches, give up, and the segment drew as a
+  // Coords would see two different branches, give up, and the section drew as a
   // straight line instead of following the trail.
   let bestId = 'main';
   let bestDist = _CHAIN_TOLERANCE_MI;
@@ -232,9 +232,9 @@ function _sliceArrayByIndex(arr, si, ei) {
 // Return the slice of trail coords between two lat/lng points as [[lat,lng],...].
 // This uses the same coordinates Leaflet already drew for the red trail —
 // the resulting green overlay is geometrically identical to the trail itself.
-// When the trail has alt routes (e.g. AZT's 11e, 33), a segment that stays on
+// When the trail has alt routes (e.g. AZT's 11e, 33), a section that stays on
 // one branch (all main, or both ends on the same alt route) slices from that
-// branch's own coords; a segment that crosses between branches returns null
+// branch's own coords; a section that crosses between branches returns null
 // so the caller falls back to a straight line between the two points.
 // `routeId`, when given, is the route this span is KNOWN to lie on, and is
 // used in place of guessing from proximity. A junction point sits within a few
@@ -369,13 +369,13 @@ function refitTrail() {
 // fades after a few seconds and the page scrolls up to the map. The hike log
 // passes `keep`: its map is already in view, and the outline marks the selected
 // row for as long as it stays selected.
-function focusSegments(rows, { keep = false } = {}) {
+function focusHikeSections(rows, { keep = false } = {}) {
   if (!_map || !rows || rows.length === 0) return;
   _clearFocusHalo();
   // A first fit still waiting for the container's size would undo this one.
   if (_fitObserver) { _fitObserver.disconnect(); _fitObserver = null; }
 
-  const paths = rows.map(_segmentPath);
+  const paths = rows.map(_hikeSectionPath);
   _map.closePopup();
   _fitTo(L.latLngBounds(paths.flat()), { padding: keep ? [24, 24] : [40, 40], maxZoom: 15 });
   _focusHalo = L.polyline(paths, {
@@ -396,7 +396,7 @@ function _clearFocusHalo() {
 }
 
 // Resolves to false when another trail was opened before this one finished.
-async function loadTrail(trail, segments) {
+async function loadTrail(trail, sections) {
   const token = ++_loadToken;
   initMap();
   _clearFocusHalo();
@@ -407,10 +407,10 @@ async function loadTrail(trail, segments) {
   _trailCoords = null;
   _altBranches = {};
   _trailTotalMiles = trail.totalMiles;
-  _segmentLayers.forEach(l => _map.removeLayer(l));
-  _segmentLayers = [];
+  _hikeSectionLayers.forEach(l => _map.removeLayer(l));
+  _hikeSectionLayers = [];
 
-  // Load points.json for snapping and state lookup during segment selection.
+  // Load points.json for snapping and state lookup during section selection.
   await _loadPoints(trail);
   if (token !== _loadToken) return false;
 
@@ -439,7 +439,7 @@ async function loadTrail(trail, segments) {
             : { color: '#e06060', weight: 3, opacity: 0.75 },
         }).addTo(_map);
 
-        // Cache trail coords so segments can reuse the exact same geometry.
+        // Cache trail coords so sections can reuse the exact same geometry.
         // Most trails' geojson has one feature per passage/section/state rather
         // than a single combined line, so every feature must be included —
         // concatenated in document order, which is already south-to-north (or
@@ -467,7 +467,7 @@ async function loadTrail(trail, segments) {
             // numbering, kept as a fallback for any geojson that predates
             // route_id.
             // A branch can span several features (Ice Age's East Alternate is
-            // five tread segments plus its connecting roadwalk), so append
+            // five tread sections plus its connecting roadwalk), so append
             // rather than replace — the geojson emits them in branch order.
             const altId = routeId ?? layer.feature.properties.passage;
             if (!_altBranches[altId]) {
@@ -509,13 +509,13 @@ async function loadTrail(trail, segments) {
   }
 
   if (token !== _loadToken) return false;   // superseded, and the fetch failed
-  for (const seg of segments) {
-    _addSegmentLine(seg);
+  for (const section of sections) {
+    _addHikeSectionLine(section);
   }
-  _addGroupJoiners(segments);
+  _addGroupJoiners(sections);
 
-  if (!_trailLayer && _segmentLayers.length > 0) {
-    _map.fitBounds(L.featureGroup(_segmentLayers).getBounds(), { padding: [40, 40] });
+  if (!_trailLayer && _hikeSectionLayers.length > 0) {
+    _map.fitBounds(L.featureGroup(_hikeSectionLayers).getBounds(), { padding: [40, 40] });
   }
   return true;
 }
@@ -540,9 +540,9 @@ async function loadTrail(trail, segments) {
 // the thinned GeoJSON and sit up to a few tens of feet away. Drawing between
 // the stored endpoints instead left the hop floating clear of both legs, so
 // the canal crossing in Georgetown appeared twice and joined nothing.
-function _addGroupJoiners(segments) {
+function _addGroupJoiners(sections) {
   const groups = new Map();
-  for (const s of segments) {
+  for (const s of sections) {
     if (!s.hike_group_id) continue;
     if (!groups.has(s.hike_group_id)) groups.set(s.hike_group_id, []);
     groups.get(s.hike_group_id).push(s);
@@ -551,7 +551,7 @@ function _addGroupJoiners(segments) {
     if (legs.length < 2) continue;
     const ends = [];
     legs.forEach((s, i) => {
-      const path = _segmentPath(s);
+      const path = _hikeSectionPath(s);
       const head = path[0], tail = path[path.length - 1];
       // The slice comes back in trail order, which may be the reverse of the
       // row, so decide which drawn end belongs to which stored end by distance.
@@ -575,7 +575,7 @@ function _addGroupJoiners(segments) {
           [ends[i].draw, ends[j].draw],
           { color: '#2ecc71', weight: 5, opacity: 0.85, smoothFactor: 0 }
         ).addTo(_map);
-        _segmentLayers.push(line);
+        _hikeSectionLayers.push(line);
       }
     }
   }
@@ -583,19 +583,19 @@ function _addGroupJoiners(segments) {
 
 // The coordinates one stored row is drawn along. Shared by the renderer and by
 // the junction joiner, so the joiner cannot disagree with what is on screen.
-function _segmentPath(seg) {
+function _hikeSectionPath(section) {
   return _sliceTrailCoords(
-    seg.start_lat, seg.start_lng, seg.start_mile,
-    seg.end_lat,   seg.end_lng,   seg.end_mile,
-    seg.route_id ?? 'main'
-  ) ?? [[seg.start_lat, seg.start_lng], [seg.end_lat, seg.end_lng]];
+    section.start_lat, section.start_lng, section.start_mile,
+    section.end_lat,   section.end_lng,   section.end_mile,
+    section.route_id ?? 'main'
+  ) ?? [[section.start_lat, section.start_lng], [section.end_lat, section.end_lng]];
 }
 
-function _addSegmentLine(seg) {
+function _addHikeSectionLine(section) {
   // Slice the trail's own GeoJSON coordinates between the two endpoints.
   // This is geometrically identical to the red trail — just recolored green.
   // A relocated stretch the hiker has not walked is left red (reroutes.js).
-  const path = creditedPieces(seg).map(_segmentPath);
+  const path = creditedPieces(section).map(_hikeSectionPath);
   if (path.length === 0) return;
 
   // A hike logged on another trail that shares this ground (shared-miles.js)
@@ -605,70 +605,70 @@ function _addSegmentLine(seg) {
   const line = L.polyline(path, { color: '#2ecc71', weight: 5, opacity: 0.85, smoothFactor: 0 }).addTo(_map);
 
   const parts = [];
-  if (seg.start_mile != null && seg.end_mile != null) {
-    const lo   = Math.min(seg.start_mile, seg.end_mile).toFixed(1);
-    const hi   = Math.max(seg.start_mile, seg.end_mile).toFixed(1);
-    const dist = hikedMiles(seg).toFixed(1);
+  if (section.start_mile != null && section.end_mile != null) {
+    const lo   = Math.min(section.start_mile, section.end_mile).toFixed(1);
+    const hi   = Math.max(section.start_mile, section.end_mile).toFixed(1);
+    const dist = hikedMiles(section).toFixed(1);
     parts.push(`<strong>Mile ${lo} → ${hi}</strong> &nbsp;(${dist} mi)`);
   }
-  if (seg.states)     parts.push(seg.states);
-  if (seg.date_begun) parts.push(seg.date_begun);
-  if (seg.projected) {
-    const from = (typeof TRAILS !== 'undefined' && TRAILS.find(t => t.id === seg.source_trail_id)) || null;
-    parts.push(`<em>Logged on ${from ? from.name : seg.source_trail_id}</em>`);
+  if (section.states)     parts.push(section.states);
+  if (section.date_begun) parts.push(section.date_begun);
+  if (section.projected) {
+    const from = (typeof TRAILS !== 'undefined' && TRAILS.find(t => t.id === section.source_trail_id)) || null;
+    parts.push(`<em>Logged on ${from ? from.name : section.source_trail_id}</em>`);
   }
-  parts.push(`<button class="popup-delete-btn" data-segid="${seg.id}">Delete segment</button>`);
+  parts.push(`<button class="popup-delete-btn" data-hike-section-id="${section.id}">Delete section</button>`);
 
   // Opened by hand rather than with bindPopup, so the hike log can take the
-  // click instead (onSegmentPick) without a popup flashing up first.
+  // click instead (onHikeSectionPick) without a popup flashing up first.
   line.on('click', e => {
     L.DomEvent.stopPropagation(e);
-    if (onSegmentPick && onSegmentPick(seg)) return;
+    if (onHikeSectionPick && onHikeSectionPick(section)) return;
     const popup = L.popup().setLatLng(e.latlng).setContent(parts.join('<br>')).openOn(_map);
     const btn = popup.getElement().querySelector('.popup-delete-btn');
     if (btn) btn.addEventListener('click', () => {
       _map.closePopup(popup);
       // A shared row deletes the stored hike it was projected from, which
       // removes it from every trail it shows on.
-      if (onSegmentDelete) onSegmentDelete(seg.projected ? seg.source_id : seg.id, line, seg);
+      if (onHikeSectionDelete) onHikeSectionDelete(section.projected ? section.source_id : section.id, line, section);
     }, { once: true });
   });
 
-  _segmentLayers.push(line);
+  _hikeSectionLayers.push(line);
   if (_selectActive) {
     const el = typeof line.getElement === "function" ? line.getElement() : null;
     if (el && el.style) el.style.pointerEvents = "none";
   }
 }
 
-// Called from app.js after a segment is saved.
-function addSegmentToMap(seg) {
-  _addSegmentLine(seg);
+// Called from app.js after a section is saved.
+function addHikeSectionToMap(section) {
+  _addHikeSectionLine(section);
 }
 
 // Replace every drawn hike on the loaded trail, leaving the trail itself and
 // the view alone. Called from app.js when a setting changes which rows the
 // trail shows.
-function redrawSegments(segments) {
+function redrawHikeSections(sections) {
   if (!_map) return;
   _clearFocusHalo();
-  _segmentLayers.forEach(l => _map.removeLayer(l));
-  _segmentLayers = [];
-  for (const seg of segments) _addSegmentLine(seg);
-  _addGroupJoiners(segments);
+  _hikeSectionLayers.forEach(l => _map.removeLayer(l));
+  _hikeSectionLayers = [];
+  for (const section of sections) _addHikeSectionLine(section);
+  _addGroupJoiners(sections);
 }
 
 // Called from app.js once, after a multi-leg save, so the junction links
 // appear immediately rather than only on the next load.
-function addSegmentJoiners(segs) {
-  _addGroupJoiners(segs);
+function addHikeSectionJoiners(sections) {
+  _addGroupJoiners(sections);
 }
 
-// Called from app.js after a segment is deleted.
-// A saved segment is a clickable line carrying a delete popup, which is right
-// in Navigate mode and wrong while the user is tapping out a new segment: the
+// Called from app.js after a section is deleted.
+// A saved section is a clickable line carrying a delete popup, which is right
+// in Navigate mode and wrong while the user is tapping out a new section: the
 // line swallows the tap, so the one point you most want to start from -- the
-// end of the segment you are continuing -- is the one point you cannot pick.
+// end of the section you are continuing -- is the one point you cannot pick.
 // Clicking just beside it instead leaves a real gap of one point spacing (264ft
 // on Potomac Heritage). Sharing the endpoint draws with no gap at all, so
 // letting the tap through fixes the gap and the popup together.
@@ -676,17 +676,17 @@ function addSegmentJoiners(segs) {
 // pointer-events is set on each path rather than on the pane, because Leaflet
 // gives interactive paths their own pointer-events rule and a descendant can
 // re-enable what an ancestor switched off.
-function _setSegmentsClickable(on) {
-  for (const layer of _segmentLayers) {
+function _setHikeSectionsClickable(on) {
+  for (const layer of _hikeSectionLayers) {
     const el = typeof layer.getElement === "function" ? layer.getElement() : null;
     if (el && el.style) el.style.pointerEvents = on ? "" : "none";
   }
 }
 
-function removeSegmentLayer(layer) {
+function removeHikeSectionLayer(layer) {
   _map.removeLayer(layer);
-  const idx = _segmentLayers.indexOf(layer);
-  if (idx !== -1) _segmentLayers.splice(idx, 1);
+  const idx = _hikeSectionLayers.indexOf(layer);
+  if (idx !== -1) _hikeSectionLayers.splice(idx, 1);
 }
 
 async function enterSelectMode(trail) {
@@ -696,7 +696,7 @@ async function enterSelectMode(trail) {
   _endSnap = null;
 
   document.getElementById('select-status-bar').classList.remove('hidden');
-  document.getElementById('track-segment-btn').classList.add('hidden');
+  document.getElementById('track-section-btn').classList.add('hidden');
   _setStatusText('Loading trail data…');
 
   // Disable double-click zoom only — pan and pinch-zoom stay active so the
@@ -709,7 +709,7 @@ async function enterSelectMode(trail) {
   // A popup left open from Navigate mode would sit over the map during
   // selection, and its line would keep taking taps.
   _map.closePopup();
-  _setSegmentsClickable(false);
+  _setHikeSectionsClickable(false);
   _map.on('click', _onMapClick);
 }
 
@@ -718,7 +718,7 @@ async function enterSelectMode(trail) {
 // The same select mode as logging a new hike, entered with both ends already
 // placed: each end is a handle the hiker can drag, or the map can be tapped to
 // move whichever end is nearer. Nothing is sent anywhere until Continue
-// (continueEditPoints), which hands the two ends to onSegmentChosen exactly as
+// (continueEditPoints), which hands the two ends to onHikeSectionChosen exactly as
 // the second tap of a new hike does.
 
 const _handleIcon = cls => L.divIcon({
@@ -766,11 +766,11 @@ async function enterEditPointsMode(trail, start, end) {
   if (_selectActive) exitSelectMode();
   _selectActive = true;
   document.getElementById('select-status-bar').classList.remove('hidden');
-  document.getElementById('track-segment-btn').classList.add('hidden');
+  document.getElementById('track-section-btn').classList.add('hidden');
   _map.doubleClickZoom.disable();
   await _loadPoints(trail);
   _map.closePopup();
-  _setSegmentsClickable(false);
+  _setHikeSectionsClickable(false);
 
   _startSnap = start;
   _endSnap = end;
@@ -797,10 +797,10 @@ function continueEditPoints() {
   _map.off('click', _onEditMapClick);
   _startMarker.dragging.disable();
   _endMarker.dragging.disable();
-  _setStatusText('Review your segment below');
-  if (onSegmentChosen) {
-    const states = _getStatesForSegment(_startSnap.mile, _endSnap.mile, _startSnap.route_id);
-    onSegmentChosen(_startSnap, _endSnap, states);
+  _setStatusText('Review your section below');
+  if (onHikeSectionChosen) {
+    const states = _getStatesForHikeSection(_startSnap.mile, _endSnap.mile, _startSnap.route_id);
+    onHikeSectionChosen(_startSnap, _endSnap, states);
   }
 }
 
@@ -828,7 +828,7 @@ function exitSelectMode() {
     if (_selectActive) _map.doubleClickZoom.enable();
   }
   _selectActive = false;
-  _setSegmentsClickable(true);
+  _setHikeSectionsClickable(true);
 
   if (_startMarker) { _map.removeLayer(_startMarker); _startMarker = null; }
   if (_endMarker)   { _map.removeLayer(_endMarker);   _endMarker = null;   }
@@ -836,7 +836,7 @@ function exitSelectMode() {
 
   document.getElementById('select-status-bar').classList.add('hidden');
   document.getElementById('select-continue-btn').classList.add('hidden');
-  document.getElementById('track-segment-btn').classList.remove('hidden');
+  document.getElementById('track-section-btn').classList.remove('hidden');
   document.getElementById('track-mode-toggle').classList.add('hidden');
 
   _startSnap = null;
@@ -1057,7 +1057,7 @@ function _snapToNearest(lat, lng) {
   return _snapRecord(best);
 }
 
-function _getStatesForSegment(startMile, endMile, routeId) {
+function _getStatesForHikeSection(startMile, endMile, routeId) {
   if (!_points || startMile == null || endMile == null) return null;
   const lo = Math.min(startMile, endMile);
   const hi = Math.max(startMile, endMile);
@@ -1094,12 +1094,12 @@ function _onMapClick(e) {
       color: '#2ecc71', weight: 4, opacity: 0.7, dashArray: '8 6', smoothFactor: 0,
     }).addTo(_map);
 
-    _setStatusText('Review your segment below');
+    _setStatusText('Review your section below');
     _map.off('click', _onMapClick);
 
-    if (onSegmentChosen) {
-      const states = _getStatesForSegment(_startSnap.mile, _endSnap.mile, _startSnap.route_id);
-      onSegmentChosen(_startSnap, _endSnap, states);
+    if (onHikeSectionChosen) {
+      const states = _getStatesForHikeSection(_startSnap.mile, _endSnap.mile, _startSnap.route_id);
+      onHikeSectionChosen(_startSnap, _endSnap, states);
     }
   }
 }
@@ -1132,7 +1132,7 @@ function snapByMile(targetMile, state) {
   return _snapRecord(best);
 }
 
-// Draw a preview segment from form-mode inputs, then fire onSegmentChosen.
+// Draw a preview section from form-mode inputs, then fire onHikeSectionChosen.
 // Mirrors the end of _onMapClick but without requiring select mode to be active.
 function enterFormPreview(startSnap, endSnap) {
   if (_startMarker) { _map.removeLayer(_startMarker); _startMarker = null; }
@@ -1157,11 +1157,11 @@ function enterFormPreview(startSnap, endSnap) {
     { padding: [60, 60] }
   );
 
-  if (onSegmentChosen) {
+  if (onHikeSectionChosen) {
     // Pass the route: an off-spine route's mile restarts at 0, so defaulting
     // to the spine scans miles 0-N of the main axis and reports the states of
     // somewhere else entirely.
-    const states = _getStatesForSegment(startSnap.mile, endSnap.mile, startSnap.route_id);
-    onSegmentChosen(startSnap, endSnap, states);
+    const states = _getStatesForHikeSection(startSnap.mile, endSnap.mile, startSnap.route_id);
+    onHikeSectionChosen(startSnap, endSnap, states);
   }
 }

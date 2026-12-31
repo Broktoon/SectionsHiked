@@ -58,9 +58,9 @@ const TELL_MI = 0.5;
 const RAD = Math.PI / 180;
 const MI_PER_DEG = 69.0;
 
-// Distance in miles from a point to segment AB, and how far along AB it falls.
+// Distance in miles from a point to line AB, and how far along AB it falls.
 // Flat-earth, which is exact enough at the distances compared here.
-function toSegment(lat, lon, a, b) {
+function toLine(lat, lon, a, b) {
   const kx = Math.cos(lat * RAD);
   const ax = (a[1] - lon) * kx, ay = a[0] - lat;
   const dx = (b[1] - lon) * kx - ax, dy = b[0] - lat - ay;
@@ -69,20 +69,20 @@ function toSegment(lat, lon, a, b) {
   return { mi: Math.hypot(ax + t * dx, ay + t * dy) * MI_PER_DEG, t };
 }
 
-// A grid of line segments, for nearest-segment lookups on 60,000-vertex lines.
-class SegmentGrid {
+// A grid of short lines, for nearest-line lookups on 60,000-vertex lines.
+class LineGrid {
   constructor(cell = 0.02) {
     this.cell = cell;
     this.cells = new Map();
-    this.segs = [];
+    this.lines = [];
     this.box = [Infinity, -Infinity, Infinity, -Infinity];
   }
 
   key(i, j) { return i * 100003 + j; }
 
   add(a, b, tag) {
-    const id = this.segs.push({ a, b, tag }) - 1;
-    // Step along the segment: a rural roadwalk can run miles between vertices.
+    const id = this.lines.push({ a, b, tag }) - 1;
+    // Step along the line: a rural roadwalk can run miles between vertices.
     const steps = Math.ceil(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]))
       / (this.cell / 2)) + 1;
     for (let s = 0; s <= steps; s++) {
@@ -100,12 +100,12 @@ class SegmentGrid {
     const ci = Math.floor(lat / this.cell), cj = Math.floor(lon / this.cell);
     const kx = Math.cos(lat * RAD);
     let best = { mi: Infinity };
-    if (!this.segs.length) return best;
+    if (!this.lines.length) return best;
     const far = Math.max(Math.abs(ci - this.box[0]), Math.abs(ci - this.box[1]),
       Math.abs(cj - this.box[2]), Math.abs(cj - this.box[3])) + 1;
     for (let r = 0; r <= far; r++) {
       // Nothing in ring r can be closer than r-1 whole cells. The extra half
-      // cell covers a segment clipping a corner cell between two steps.
+      // cell covers a line clipping a corner cell between two steps.
       if (best.mi < (r - 1.5) * this.cell * MI_PER_DEG * kx) break;
       for (let i = ci - r; i <= ci + r; i++) {
         const edge = i === ci - r || i === ci + r;
@@ -113,8 +113,8 @@ class SegmentGrid {
           const ids = this.cells.get(this.key(i, j));
           if (!ids) continue;
           for (const id of ids) {
-            const s = this.segs[id];
-            const d = toSegment(lat, lon, s.a, s.b);
+            const s = this.lines[id];
+            const d = toLine(lat, lon, s.a, s.b);
             if (d.mi < best.mi) best = { mi: d.mi, t: d.t, tag: s.tag };
           }
         }
@@ -134,14 +134,14 @@ const storedRoute = id => (id == null || id === 'main' ? null : id);
 
 // One version of one trail, indexed per route:
 //   points   in mile order
-//   line     every drawn segment of the route, for "is this still the trail?"
-//   axis     segments between consecutive points, for "what mile is this?"
+//   line     every drawn piece of the route, for "is this still the trail?"
+//   axis     lines between consecutive points, for "what mile is this?"
 function indexTrail(points, geojson) {
   const routes = new Map();
   const route = raw => {
     const id = routeKey(raw);
     if (!routes.has(id)) {
-      routes.set(id, { stored: storedRoute(raw), points: [], line: new SegmentGrid(), axis: new SegmentGrid(), verts: [] });
+      routes.set(id, { stored: storedRoute(raw), points: [], line: new LineGrid(), axis: new LineGrid(), verts: [] });
     }
     return routes.get(id);
   };
@@ -170,7 +170,7 @@ function indexTrail(points, geojson) {
       if (i === 0 && r.points.length > 1) continue;
       r.axis.add([a.lat, a.lon], [b.lat, b.lon], [a.mile, b.mile, i]);
     }
-    if (!r.line.segs.length) r.line = r.axis;
+    if (!r.line.lines.length) r.line = r.axis;
   }
   return routes;
 }
@@ -200,7 +200,7 @@ function pointAtMile(route, mile) {
   return best;
 }
 
-// As _getStatesForSegment in map.js writes them.
+// As _getStatesForHikeSection in map.js writes them.
 function statesFor(route, m1, m2) {
   const lo = Math.min(m1, m2) - 0.05, hi = Math.max(m1, m2) + 0.05;
   const seen = new Set();
@@ -413,16 +413,16 @@ function buildSql(plans, { trailId, toVersion, changeType }) {
     const guard = [`id = ${lit(row.id)}`, `trail_id = ${lit(trailId)}`,
       same('axis_version'), same('start_mile'), same('end_mile')].join(' and ');
     if (plan.action === 'stamp') {
-      out.push(`update hike_segments set axis_version = ${lit(toVersion)} where ${guard};`);
+      out.push(`update hike_sections set axis_version = ${lit(toVersion)} where ${guard};`);
       continue;
     }
     const sets = Object.entries(plan.set).map(([c, v]) => `${c} = ${lit(v)}`).join(', ');
     out.push(
       'with kept as (',
-      `  insert into hike_segment_revisions (segment_id, user_id, change_type, from_version, to_version, ${COLS.join(', ')})`,
+      `  insert into hike_section_revisions (hike_section_id, user_id, change_type, from_version, to_version, ${COLS.join(', ')})`,
       `  select id, user_id, ${lit(changeType)}, axis_version, ${lit(toVersion)}, ${COLS.join(', ')}`,
-      `  from hike_segments where ${guard} returning segment_id)`,
-      `update hike_segments set ${sets} where id in (select segment_id from kept);`);
+      `  from hike_sections where ${guard} returning hike_section_id)`,
+      `update hike_sections set ${sets} where id in (select hike_section_id from kept);`);
   }
   out.push('commit;', '');
   return out.join('\n');
@@ -454,7 +454,7 @@ const FIELDS = 'id, trail_id, axis_version, ' + COLS.join(', ');
 
 function readRows(where, file) {
   if (file) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  const sql = `select ${FIELDS} from hike_segments where ${where} order by trail_id, id`;
+  const sql = `select ${FIELDS} from hike_sections where ${where} order by trail_id, id`;
   // The CLI is a .cmd shim on Windows, which needs a shell; hence the quoting,
   // and hence only identifiers and known trail ids ever going into `where`.
   const r = spawnSync(`supabase db query --remote --read-only --output-format json "${sql}"`,

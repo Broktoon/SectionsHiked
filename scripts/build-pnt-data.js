@@ -95,7 +95,7 @@
  * Inventing the other seven would be the mistake the NCT build's header warns
  * against. section_id and section_name are emitted as null on every record so
  * an official georeferenced scheme drops in without a second migration, and
- * sec_mile is region-local, which is what the segment-entry UI asks for anyway.
+ * sec_mile is region-local, which is what the section-entry UI asks for anyway.
  *
  * REGIONS are the 5 geographic areas. Boundaries come from the source's
  * PNT_Sectio attribute; names come from PNTA. The two differ on one: USFS calls

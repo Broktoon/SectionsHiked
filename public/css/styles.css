@@ -31,7 +31,7 @@
   --color-primary:       #4a7c59; /* forest green — CLAUDE.md spec */
   --color-primary-dark:  #3a6247;
   --color-primary-light: #e8f2ec;
-  --color-hiked:         #2ecc71; /* hiked-segment highlight — CLAUDE.md spec */
+  --color-hiked:         #2ecc71; /* hiked-section highlight — CLAUDE.md spec */
 
   /* Semantic aliases used in component styles below */
   --color-text:         #111;     /* aligned with TrailTemps body color */
@@ -814,7 +814,7 @@ th {
   background: var(--color-bg);
 }
 
-.track-segment-fab {
+.track-section-fab {
   position: absolute;
   bottom: 28px;
   right: 36px;
@@ -836,11 +836,11 @@ th {
   min-height: 44px;
   transition: background 0.12s, box-shadow 0.12s, transform 0.1s;
 }
-.track-segment-fab:hover {
+.track-section-fab:hover {
   background: var(--color-primary-dark);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
 }
-.track-segment-fab:active { transform: scale(0.96); }
+.track-section-fab:active { transform: scale(0.96); }
 
 .popup-delete-btn {
   margin-top: 6px;
@@ -855,9 +855,9 @@ th {
 .popup-delete-btn:hover { background: #fdf0ee; }
 
 /* ===================================================================
-   Segment drawer — slides up from bottom after both points selected
+   Section drawer — slides up from bottom after both points selected
 =================================================================== */
-.segment-drawer {
+.section-drawer {
   position: fixed;
   bottom: 0;
   left: 0;
@@ -872,16 +872,16 @@ th {
   max-height: 82vh;
   overflow-y: auto;
 }
-.segment-drawer.open { transform: translateY(0); }
+.section-drawer.open { transform: translateY(0); }
 
 @media (min-width: 640px) {
-  .segment-drawer {
+  .section-drawer {
     left: 50%;
     right: auto;
     width: 520px;
     transform: translate(-50%, 100%);
   }
-  .segment-drawer.open { transform: translate(-50%, 0); }
+  .section-drawer.open { transform: translate(-50%, 0); }
 }
 
 .drawer-handle {
@@ -1076,7 +1076,7 @@ th {
 .drawer-actions .btn { flex: 1; }
 
 @media (max-width: 480px) {
-  .track-segment-fab { bottom: 20px; right: 20px; font-size: 13px; }
+  .track-section-fab { bottom: 20px; right: 20px; font-size: 13px; }
   .track-mode-toggle { bottom: 20px; right: 20px; }
   .drawer-row { grid-template-columns: 1fr; }
 }
@@ -1248,7 +1248,7 @@ th {
   .form-mode-actions .btn { flex: 1; }
 }
 
-/* Segmented radio group — used for Trip type in the segment drawer.
+/* Button-style radio group — used for Trip type in the section drawer.
    The radios are visually hidden but still focusable, so keyboard arrow keys
    and screen readers get native radiogroup behaviour while the labels carry
    the appearance. Each label is a 44px touch target. */
