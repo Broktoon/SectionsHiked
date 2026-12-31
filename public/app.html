@@ -43,6 +43,11 @@
         </div>
         <div id="trail-groups"></div>
       </div>
+      <!-- Repeated in each view: they scroll separately, so one shared footer
+           would sit on screen the whole time. -->
+      <footer class="app-footer">
+        <div class="container">&copy; 2026 SectionsHiked &middot; <a href="/privacy">Privacy Policy</a> &middot; <a href="/terms">Terms of Use</a></div>
+      </footer>
     </div>
 
     <!-- Map view — hidden until a trail card is clicked -->
@@ -203,6 +208,9 @@
         </div>
       </div>
 
+      <footer class="app-footer">
+        <div class="container">&copy; 2026 SectionsHiked &middot; <a href="/privacy">Privacy Policy</a> &middot; <a href="/terms">Terms of Use</a></div>
+      </footer>
     </div><!-- #map-view -->
 
     <!-- Hike log — every hike, by year; filled by hike-log.js -->
@@ -226,6 +234,9 @@
       <div class="container">
         <div id="log-list"></div>
       </div>
+      <footer class="app-footer">
+        <div class="container">&copy; 2026 SectionsHiked &middot; <a href="/privacy">Privacy Policy</a> &middot; <a href="/terms">Terms of Use</a></div>
+      </footer>
     </div>
 
   </div><!-- #app-shell -->

@@ -477,6 +477,9 @@ a.logo { text-decoration: none; }
 .landing-footer { padding-bottom: 24px; }
 .landing-footer a, .legal a, .auth-legal a, .settings-legal a { color: var(--color-primary); }
 
+.app-footer { padding: 16px 0 24px; font-size: 13px; color: var(--muted); text-align: center; }
+.app-footer a { display: inline-block; padding: 12px 4px; color: var(--color-primary); }
+
 /* Privacy policy and terms */
 .legal { max-width: 720px; padding-top: 32px; padding-bottom: 16px; }
 .legal h1 { font-size: 28px; }
