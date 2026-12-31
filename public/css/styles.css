@@ -286,6 +286,8 @@ th {
   letter-spacing: -0.3px;
 }
 
+.auth-logo img { display: block; margin: 0 auto; }
+
 .auth-tabs {
   display: flex;
   border-bottom: 2px solid var(--border);
@@ -392,7 +394,18 @@ th {
   align-items: center;
   gap: 12px;
 }
+.app-header .container { gap: 12px; }
+.app-header .logo { min-height: 44px; flex-shrink: 0; }
+.app-nav { min-width: 0; }
+.app-nav .btn { flex-shrink: 0; }
+@media (max-width: 480px) {
+  .app-header .logo-text { display: none; }   /* the icon alone; no room for both */
+}
 .app-nav .username-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 14px;
   color: var(--muted);
 }
@@ -421,6 +434,9 @@ th {
 }
 
 .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 20px;
   font-weight: 700;
   color: var(--color-primary);
@@ -434,9 +450,10 @@ th {
 }
 
 .hero {
-  padding: 80px 20px 64px;
+  padding: 48px 20px 64px;
   text-align: center;
 }
+.hero-logo { display: block; width: min(300px, 70vw); height: auto; margin: 0 auto 28px; }
 .hero h1 {
   font-size: clamp(28px, 5vw, 52px); /* overrides heading scale above for the hero only */
   font-weight: 800;
