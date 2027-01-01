@@ -4,11 +4,14 @@
 # script, map tile source or Supabase project must be added here or the browser
 # blocks it. Inline <script> blocks are blocked too: put code in js/.
 #
+# static.cloudflareinsights.com is Cloudflare Web Analytics, which counts visits.
+# Cloudflare adds the script itself on sectionshiked.com; privacy.html describes it.
+#
 # Referrer-Policy must keep sending the site's address to other sites:
 # OpenStreetMap refuses map tiles to pages that send no Referer.
 
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net/npm/@supabase/ https://unpkg.com/leaflet@1.9.4/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: https://*.tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/; connect-src 'self' https://bmgkdgrhqjclgbqhhfaz.supabase.co https://cfezwxpsiorvizzlxkih.supabase.co; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com/beacon.min.js/ https://cdn.jsdelivr.net/npm/@supabase/ https://unpkg.com/leaflet@1.9.4/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: https://*.tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/; connect-src 'self' https://bmgkdgrhqjclgbqhhfaz.supabase.co https://cfezwxpsiorvizzlxkih.supabase.co; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

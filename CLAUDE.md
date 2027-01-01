@@ -8,8 +8,8 @@ This file provides guidance to Claude Code when working with code in this reposi
 
 **SectionsHiked** is a web app for tracking personal hiking progress on all 11 National Scenic Trails (NSTs). Users sign in, see their overall progress across trails, select a trail to view its map, log hiked sections by clicking points on the map or using a form, and earn badges at milestones.
 
-**Live URL:** https://sections-hiked.davidcurren.workers.dev (development)
-**Custom domain:** sectionshiked.com — bought 2026-12-31 through Cloudflare; not connected to the Worker yet (that is going live, and needs the user's approval)
+**Live URL:** https://sectionshiked.com — launched 2026-12-31. A push to `main` is a push to the live site.
+**Test URL:** https://dev-sections-hiked.davidcurren.workers.dev (`dev` branch)
 
 **This is a separate, standalone project from TrailTemps.** It shares trail geometry data and some UI patterns but has a completely different purpose (hike tracking vs. weather planning) and a different architecture (authenticated, database-backed vs. pure static).
 
@@ -46,7 +46,9 @@ This file provides guidance to Claude Code when working with code in this reposi
 - `public/_headers` holds the security headers. A new outside script, tile
   source or Supabase project must be added to its Content-Security-Policy, and
   inline `<script>` blocks do not run. Outside scripts are pinned to a version
-  with an integrity hash; change both together.
+  with an integrity hash; change both together. The one exception is Cloudflare
+  Web Analytics, which Cloudflare adds itself on sectionshiked.com only; the user
+  wants the visitor count (2026-12-31), and `privacy.html` describes it.
 
 ---
 
@@ -1040,8 +1042,5 @@ Trail geometry for the trails not yet rebuilt was copied from the TrailTemps pro
   says segment, on purpose: other organizations' names (`IAT_Segments_CR`,
   `SEGMENT`), the `segment_type` property in trail.geojson (TrailTemps reads it),
   line geometry inside `scripts/build-*.js`, and migrations already applied
-- **`hike_segments` is a temporary view** onto `hike_sections`, for browser tabs
-  open since before the rename. Drop it in the next migration
 - **RLS is the security layer** — never rely on frontend JS to enforce data access rules; always write RLS policies for every table
-- **Do not go live (custom domain) without explicit user approval**
 - **Do not start coding during a design/planning discussion** — wait for explicit go-ahead
