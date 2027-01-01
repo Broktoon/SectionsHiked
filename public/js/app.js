@@ -323,6 +323,9 @@ async function showTrail(trailId) {
   document.getElementById('map-view').classList.remove('hidden');
   document.getElementById('map-trail-name').textContent = trail.name;
   document.getElementById('mile-note').textContent = mileNote(trail);
+  const notice = document.getElementById('trail-notice');
+  notice.textContent = trail.notice ?? '';
+  notice.classList.toggle('hidden', !trail.notice);
   document.querySelectorAll('.form-endpoint-mile-label').forEach(el => {
     el.textContent = mileLabel(trail);
   });
@@ -570,10 +573,10 @@ async function saveHikeSection() {
   }
 }
 
-// Populate a state <select> from the currently loaded points.json.
+// Populate a state <select> from the main route's points.
 // States appear in mile order with their mile range shown.
 function _buildStateOptions(selectEl) {
-  const points = getLoadedPoints();
+  const points = getMainRoutePoints();
   selectEl.innerHTML = '';
 
   const placeholder = document.createElement('option');

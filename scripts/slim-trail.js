@@ -24,8 +24,8 @@
 //
 // The tables and the hydrate settings come from build-meta-from-points.js,
 // which derives them from the points themselves. Route ids are NOT renamed
-// (PCT's spine stays "main-spine", as AT's did): route_id is stored on saved
-// hikes, so renaming it would need a database migration.
+// here: route_id is stored on saved hikes, so a rename has to check those first.
+// (Every spine is "main" since 2026-12-31.)
 //
 // Before writing, the merged meta must rebuild every point exactly through
 // the shared loader. Afterwards run verify-schema-roundtrip.js, which checks

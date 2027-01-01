@@ -390,7 +390,7 @@ function splitAtTJunctions(parts) {
             region_id: sec.region_id, region_name: sec.region_name,
             section_id: sec.id, section_name: sec.name,
             sec_mile: r3(sec === SECTIONS.ct ? s.mile : s.mile - boundaryMile),
-            route_id: 'main-spine',
+            route_id: 'main',
             state: sec.state,
         });
     }
@@ -404,7 +404,7 @@ function splitAtTJunctions(parts) {
             section_id: sec.id, section_name: sec.name,
             sec_mile: r3(s.mile),
             route_id: 'middletown-spur',
-            alt_of: 'main-spine',
+            alt_of: 'main',
             state: sec.state,
         });
     }
@@ -423,7 +423,7 @@ function splitAtTJunctions(parts) {
             properties: {
                 section_id: sec.id, section_name: sec.name,
                 region_id: sec.region_id, region_name: sec.region_name,
-                route_id: 'main-spine',
+                route_id: 'main',
             },
             geometry: { type: 'LineString', coordinates: run.map(v => [r6(v.coord[0]), r6(v.coord[1])]) },
         });
@@ -446,7 +446,7 @@ function splitAtTJunctions(parts) {
         properties: {
             section_id: SECTIONS.spur.id, section_name: SECTIONS.spur.name,
             region_id: SECTIONS.spur.region_id, region_name: SECTIONS.spur.region_name,
-            route_id: 'middletown-spur', alt_of: 'main-spine',
+            route_id: 'middletown-spur', alt_of: 'main',
         },
         geometry: { type: 'LineString', coordinates: spurCoords.map(c => [r6(c[0]), r6(c[1])]) },
     });

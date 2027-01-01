@@ -29,7 +29,7 @@
  *     Alternate's alt_mile is cumulative across the whole alternate, so its
  *     section's alt_mile_start is subtracted to make it section-local too.
  *   - section/region ids gain display names from iat_meta.json
- *   - route_id is added ("main-spine", or "east-alt" + alt_of for the alternate)
+ *   - route_id is added ("main", or "east-alt" + alt_of for the alternate)
  *   - points that fall off the certified tread are tagged route_type "roadwalk"
  *
  * The East Alternate's points carry alt_mile (0-86.9, local to the alternate).
@@ -154,9 +154,9 @@ for (const p of points) {
         section_id:   p.section,
         section_name: sec.name,
         sec_mile:     isAlt ? round1(p.alt_mile - (sec.alt_mile_start ?? 0)) : p.mile,
-        route_id:     isAlt ? 'east-alt' : 'main-spine',
+        route_id:     isAlt ? 'east-alt' : 'main',
     };
-    if (isAlt) out.alt_of = 'main-spine';
+    if (isAlt) out.alt_of = 'main';
 
     if (nearestDist(isAlt ? altTreadIndex : treadIndex, p.lat, p.lon) > TREAD_TOLERANCE_MI) {
         out.route_type = 'roadwalk';
@@ -282,7 +282,7 @@ for (const f of trail.features) {
                 section_name: sec.name,
                 region_id:    sec.region,
                 region_name:  regionName.get(sec.region),
-                route_id:     'main-spine',
+                route_id:     'main',
             },
             geometry: { type: 'LineString', coordinates: coords },
         },
@@ -323,7 +323,7 @@ function addRoadwalkRuns(routePoints, mileOf, extraProps, sink) {
     return runs;
 }
 
-const runs = addRoadwalkRuns(mainPoints, p => p.mile, { route_id: 'main-spine' }, outFeatures);
+const runs = addRoadwalkRuns(mainPoints, p => p.mile, { route_id: 'main' }, outFeatures);
 
 outFeatures.sort((a, b) => a.sortMile - b.sortMile);
 const features = outFeatures.map(x => x.feature);
@@ -361,14 +361,14 @@ for (const f of trail.features) {
                 region_id:    sec.region,
                 region_name:  regionName.get(sec.region),
                 route_id:     'east-alt',
-                alt_of:       'main-spine',
+                alt_of:       'main',
             },
             geometry: { type: 'LineString', coordinates: coords },
         },
     });
 }
 const altRuns = addRoadwalkRuns(altPoints, p => p.mile,
-    { route_id: 'east-alt', alt_of: 'main-spine' }, altOut);
+    { route_id: 'east-alt', alt_of: 'main' }, altOut);
 
 altOut.sort((a, b) => a.sortMile - b.sortMile);
 for (const x of altOut) features.push(x.feature);
@@ -380,7 +380,7 @@ fs.writeFileSync(TRAIL_PATH, JSON.stringify({ type: 'FeatureCollection', feature
 // ----------------------------------------------------------------- summary
 const roadwalkPts = mainPoints.filter(p => p.route_type).length;
 console.log('points.json');
-console.log(`  main-spine points : ${mainPoints.length} (${roadwalkPts} roadwalk, ${mainPoints.length - roadwalkPts} tread)`);
+console.log(`  main points : ${mainPoints.length} (${roadwalkPts} roadwalk, ${mainPoints.length - roadwalkPts} tread)`);
 console.log(`  east-alt points   : ${altPoints.length}`);
 console.log(`  mile range        : ${mainPoints[0].mile} -> ${mainPoints[mainPoints.length - 1].mile}`);
 console.log(`  alt mile range    : ${altPoints[0].mile} -> ${altPoints[altPoints.length - 1].mile} (branch ${BRANCH_MI}, rejoin ${REJOIN_MI})`);

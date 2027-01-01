@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+// SUPERSEDED (2026-12-31) by build-azt-data.js, which writes all three AZT files.
+// This would overwrite trail.geojson without its route and section tags, so it
+// refuses to run. Kept for reference only.
+console.error('fetch-geojson-azt.js is superseded by build-azt-data.js; see its header.');
+process.exit(1);
 /* =============================================================================
    fetch-geojson-azt.js
    Fetches the Arizona Trail polyline from the USFS ArcGIS Feature Service

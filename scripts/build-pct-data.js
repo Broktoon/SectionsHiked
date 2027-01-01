@@ -409,7 +409,7 @@ async function main() {
       section_id  : slugSection(p.section),
       section_name: expandSection(p.section),
       sec_mile    : +(p.mile - sectionStart.get(p.section)).toFixed(2),
-      route_id    : 'main-spine',
+      route_id    : 'main',
     };
     if (st) rec.state = st;
     if (elev[p.mile] != null) rec.trail_elev = elev[p.mile];
@@ -449,7 +449,7 @@ async function main() {
       properties: {
         region_id  : REGION_IDS[region],
         region_name: region,
-        route_id   : 'main-spine',
+        route_id   : 'main',
         mile_start : inRegion[0].mile,
         mile_end   : inRegion[inRegion.length - 1].mile,
       },

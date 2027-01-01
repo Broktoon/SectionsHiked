@@ -1113,6 +1113,12 @@ function getLoadedPoints() {
   return _points;
 }
 
+// The main route's points: what Form mode can place an end on. It asks for a
+// trail mile, and a side route's or alternate's miles are its own.
+function getMainRoutePoints() {
+  return _points && _points.filter(p => (p.route_id ?? 'main') === 'main');
+}
+
 // Find the nearest point by mile value, optionally filtered to one state.
 // Used by form mode to snap typed miles to real trail coordinates.
 function snapByMile(targetMile, state) {
@@ -1120,7 +1126,7 @@ function snapByMile(targetMile, state) {
   // Spine points only: form mode asks for a trail mile, and a side route's
   // mile restarts at 0, so an unfiltered search can snap a typed mile 10 onto
   // an unrelated side route hundreds of miles away.
-  const spineOnly = _points.filter(p => (p.route_id ?? 'main') === 'main');
+  const spineOnly = getMainRoutePoints();
   const candidates = state ? spineOnly.filter(p => p.state === state) : spineOnly;
   if (candidates.length === 0) return null;
   let best = candidates[0];

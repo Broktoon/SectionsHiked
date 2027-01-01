@@ -1179,6 +1179,7 @@ a.logo { text-decoration: none; }
   color: #374151;
   line-height: 1.5;
 }
+.track-instructions .trail-notice { margin-top: 6px; font-weight: 600; color: #7c4a03; }
 .track-instructions strong {
   color: var(--color-primary-dark);
 }

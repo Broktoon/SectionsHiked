@@ -14,6 +14,7 @@
 // direction:   which way this trail's miles count up: NOBO, SOBO, EABO or WEBO.
 //              With termini it makes the mile wording on the trail's page.
 // termini:     [where mile 0 is, where the miles end], in that order.
+// notice:      shown at the top of the trail's page, when it has one.
 // mileNote / mileLabel → replace that wording where it does not fit.
 
 const TRAILS = [
@@ -32,10 +33,11 @@ const TRAILS = [
   {
     id: 'arizona-trail',
     direction: 'NOBO',
-    dataVersion: '2026-09-07',
+    dataVersion: '2026-12-31',
+    metaFile: 'azt_meta.json',
     name: 'Arizona Trail',
     color: '#4a7c59',
-    totalMiles: 800,
+    totalMiles: 793.62, // main route measured along ATA's official line, without its two alternates; ATA publishes ~800 — see CLAUDE.md
     image: 'Arizona_trail_logo_transparent.png',
     states: ['AZ'],
     termini: ['Mexico border, AZ', 'Utah border, AZ'],
@@ -63,6 +65,7 @@ const TRAILS = [
     image: 'Florida_Trail.png',
     states: ['FL'],
     termini: ['Big Cypress NP, FL', 'Gulf Islands NS, FL'],
+    notice: 'Note: the final trail data structure for the Florida Trail is still being finalized.',
   },
   {
     id: 'ice-age-trail',

@@ -19,7 +19,7 @@
       "mile_start": 0,
       "mile_end": 519.5,
       "miles": 519.5,
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "southern-sierra",
@@ -29,7 +29,7 @@
       "mile_start": 520,
       "mile_end": 1000,
       "miles": 480,
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "northern-sierra",
@@ -39,7 +39,7 @@
       "mile_start": 1000.5,
       "mile_end": 1419,
       "miles": 418.5,
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "norcal-soor",
@@ -49,7 +49,7 @@
       "mile_start": 1419.5,
       "mile_end": 1879.5,
       "miles": 460,
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "central-cascades",
@@ -59,7 +59,7 @@
       "mile_start": 1880,
       "mile_end": 2253,
       "miles": 373,
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "north-cascades",
@@ -69,7 +69,7 @@
       "mile_start": 2253.5,
       "mile_end": 2655.66,
       "miles": 402.16,
-      "route_id": "main-spine"
+      "route_id": "main"
     }
   ],
   "sections": [
@@ -85,7 +85,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-b",
@@ -99,7 +99,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-c",
@@ -113,7 +113,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-d",
@@ -127,7 +127,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-e",
@@ -141,7 +141,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-f",
@@ -155,7 +155,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-g",
@@ -169,7 +169,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-h",
@@ -183,7 +183,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-i",
@@ -197,7 +197,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-j",
@@ -211,7 +211,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-k",
@@ -225,7 +225,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-l",
@@ -239,7 +239,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-m",
@@ -253,7 +253,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-n",
@@ -267,7 +267,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-o",
@@ -281,7 +281,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-p",
@@ -295,7 +295,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-q",
@@ -309,7 +309,7 @@
       "states": [
         "CA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "ca-r",
@@ -324,7 +324,7 @@
         "CA",
         "OR"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "or-b",
@@ -338,7 +338,7 @@
       "states": [
         "OR"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "or-c",
@@ -352,7 +352,7 @@
       "states": [
         "OR"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "or-d",
@@ -366,7 +366,7 @@
       "states": [
         "OR"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "or-e",
@@ -380,7 +380,7 @@
       "states": [
         "OR"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "or-f",
@@ -394,7 +394,7 @@
       "states": [
         "OR"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "or-g",
@@ -408,7 +408,7 @@
       "states": [
         "OR"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "wa-h",
@@ -422,7 +422,7 @@
       "states": [
         "WA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "wa-i",
@@ -436,7 +436,7 @@
       "states": [
         "WA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "wa-j",
@@ -450,7 +450,7 @@
       "states": [
         "WA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "wa-k",
@@ -464,7 +464,7 @@
       "states": [
         "WA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     },
     {
       "id": "wa-l",
@@ -478,12 +478,12 @@
       "states": [
         "WA"
       ],
-      "route_id": "main-spine"
+      "route_id": "main"
     }
   ],
   "routes": [
     {
-      "id": "main-spine",
+      "id": "main",
       "name": null,
       "kind": "spine",
       "alt_of": null,
@@ -499,10 +499,7 @@
       "token_by": "route",
       "from": "mile",
       "scale": 1000,
-      "width": 7,
-      "tokens": {
-        "main-spine": "main"
-      }
+      "width": 7
     },
     "sec_mile_from": "section",
     "sec_mile_decimals": 2,

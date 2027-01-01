@@ -101,9 +101,10 @@ public/                          ← everything served to users
       points.json                ← interpolated trail points (for click snapping)
       at_meta.json               ← 15 regions (states + NC-TN); sections[] is empty by design
     arizona-trail/data/
-      trail.geojson              ← simplified 2026-08-14 (1.2MB; the 56MB original
-                                 ← exceeded Cloudflare's limit)
+      trail.geojson              ← generalised by ATA's server; the full line is ~58MB,
+                                 ← over Cloudflare's limit
       points.json
+      azt_meta.json              ← 3 regions, 42 passages as sections, 2 alternates
     continental-divide-trail/data/
       trail.geojson
       points.json
@@ -238,6 +239,14 @@ optional:  state, trail_elev, legacy_id, alt_of, route_type,
   main spine. Click-snapping, slicing and progress all key off this.
 - **`sec_mile`** — distance from the start of THIS section. Restarts at ~0 for
   every section, **including alternate sections**. Never a cumulative value.
+- **`route_id`** — the main route is **`"main"` on every trail**, and a saved
+  hike on it stores `null`. Settled 2026-12-31: four trails (IAT, NET, PCT,
+  Natchez) said `"main-spine"` and the AZT used its passage numbers, which
+  broke Form mode on all five. Passages and sections are never routes. Any
+  other route has its own id and its meta row says `alt_of: "main"` if it is
+  an alternate. **Florida is the exception until its rebuild.**
+- **`state`** — needed on every point, single-state trails included: Form mode
+  builds its list from it.
 - `section_id` / `section_name` may be `null` where no honest scheme exists
   (NCT, PNT) — the fields stay present so a future scheme drops in without a
   second migration. Do not invent sections to fill them.
@@ -289,19 +298,19 @@ over `route_kind`. The main progress bar counts **spine mileage only**.
 
 **Currently inconsistent, normalise when a trail is next rebuilt** rather than in
 a churn-only pass: `points.json` is minified on AT, IAT, NET and PHT but
-pretty-printed on AZT, CDT, Florida, Natchez, NCT, PCT and PNT. `net_meta.json`
+pretty-printed on CDT, Florida, NCT, PCT and PNT. `net_meta.json`
 is the one meta file that is minified and should not be.
 
 ### Migration status
 
 On the canonical schema: AT (rebuilt 2026-12 from the NPS/ATC official
-centerline; `build-at-data.js` writes the canonical files directly), AZT,
-Natchez, IAT, NET, PCT, CDT, NCT, PNT, PHT (rebuilt from NPS GIS 2026-10, and
+centerline; `build-at-data.js` writes the canonical files directly), AZT
+(rebuilt 2026-12-31, `build-azt-data.js`), Natchez, IAT, NET, PCT, CDT, NCT, PNT, PHT (rebuilt from NPS GIS 2026-10, and
 `build-pht-data.js` now writes the canonical files directly), and the C&O Canal
 Towpath (built canonical from the start).
 **Legacy, still to migrate: Florida** (uses `axis_mile`, no `route_id`).
 
-`route_kind` is populated on **PHT only** so far. FT, NET and the other
+`route_kind` is populated on **PHT, C&O and AZT** so far. FT, NET and the other
 alternate-bearing trails need a later pass to adopt it; their existing
 `route_id`/`alt_of` tagging stays valid in the meantime.
 
@@ -412,12 +421,12 @@ Use `#4a7c59` (forest green) as the primary trail color — distinct from TrailT
 | Trail | File | Notes |
 |-------|------|-------|
 | Appalachian | `trail.geojson`, `points.json`, `at_meta.json` | Rebuilt 2026-12-29 from the NPS/ATC **Official Centerline** (`ANST_Centerline`) via `scripts/build-at-data.js`. **2162.12mi measured**, 21,623 points at **0.1mi**, 15 regions (14 states + `NC-TN`), **0 sections**, one spine, `route_id: "main"`. Mile axis is measured, **never stretched** to ATC's 2197.9 (user decision). Elevation on every point from USGS 3DEP (gain 452,299ft vs ATC's ~464,500). Replaces a 2026-04 PASDA build whose axis was **scrambled from mile ~270 to ~1990** — points sat on the trail but at the wrong miles, up to ~15mi off, so the points summed to 4,865 ground miles and 1.08M ft of climb. See "AT: the official centerline rebuild" below |
-| Arizona | `trail.geojson`, `points.json` | `trail.geojson` simplified 2026-08-14 to 1.2MB (the 56MB original exceeded Cloudflare's limit) |
+| Arizona | `trail.geojson`, `points.json`, `azt_meta.json` | Rebuilt 2026-12-31 from ATA's official polyline via `scripts/build-azt-data.js`. **793.62mi** measured (ATA publishes ~800; not stretched), 8306 points at **0.1mi** plus every passage boundary and junction, 3 regions, 42 passages as sections. Alternates **11e** (17.70mi) and **33** (14.87mi) have their own miles from 0 and are not in the total. The old points ran ahead of the ground all the way up, 84mi out by Utah (882.5), so from Passage 12 on they sat miles from the passage they named; the line was always right. ATA's figure for Passage 5 (13.8) disagrees with its own line (16.65) |
 | Continental Divide | `trail.geojson`, `points.json`, `cdt_meta.json` | Rebuilt 2026-09 from CDTC's official GIS via `scripts/build-cdt-data.js`. **3039.98mi**, 6523 points at **0.5mi**, 5 regions, 126 sections. Mile axis is CDTC's *Half_Mile_Markers* layer; sections and regions come from its *2026_CDT_Trail_Sections_view*. Replaces a 2019 USFS snapshot whose only structure was four latitude bands — those put **260mi of Idaho/Montana border ridge under `state: "WY"`** and never emitted `ID` at all. The old build also inverted **RMNP**: its layer had only the western bypass connector, so the axis ran along the bypass and the real route through the park was a 40mi "alternate". CDTC's Primary Route goes through the park; the 4.4mi **Tonahutu Creek Route** is the alternate. 5 alternates, 2 official (`tonahutu`, `chief-mtn`) and 3 from OSM (`gila`, `anaconda`, `spotted-bear`, tagged `official: false`) — see the alternates section below |
 | Florida | `trails.geojson`, `points.json` | Note: plural filename |
 | Ice Age | `trail.geojson`, `points.json`, `iat_meta.json` | Rebuilt 2026-09 from IATA's official `IAT_Segments_CR` layer. **1153.1mi** (701.6 certified + 451.4 connecting), 126 sections. Main spine follows the **east bifurcation**; Baraboo is the alternate (`route_id: "west-alt"`, 80.6mi). Connecting routes are hikeable and count toward mileage — tagged `route_type: "roadwalk"`, rendered dashed. Opposite of Natchez. Full source and build notes in TrailTemps CLAUDE.md, "IAT Geometry Source" |
 | Natchez Trace | `trail.geojson`, `points.json` | 5 disconnected sections |
-| New England | `trail.geojson`, `points.json`, `net_meta.json` | Rebuilt 2026-09 from the NPS `NEEN_BND_NationalScenicTrailCenterline_ln` layer (CFPA + AMC survey data) via `scripts/build-net-data.js`. **235.65mi** = 206.81 spine + 28.84 spur; the official 235 total includes the spur. Middletown spur is a dead-end alternate southern terminus (`route_id: "middletown-spur"`, `alt_of: "main-spine"`) joining the spine at mile 16.41, where the Menunkatuck meets the Mattabesett — its mile axis is **appended** (206.81→235.65), not projected, because it substitutes for no stretch of spine (unlike IAT's bifurcation). **The build must split parts at T-junctions before routing**: the Menunkatuck's north end lands 17ft into the *middle* of the 34.97mi Mattabesett line, 6.13mi along it. Without that split the whole line reads as spur, which strands the 6.13mi carrying the main route and opens a phantom 2.98mi "gap" — that bug shipped once. One real gap: **Connecticut River (1.49mi after mile 133.2, Easthampton/South Hadley)**, no pedestrian crossing at all per newenglandtrail.org/thru-hiking — drawn as a dashed connector tagged `route_id: "roadwalk"` (the non-hikeable sense: rendered for continuity, no mileage, no points.json entries) |
+| New England | `trail.geojson`, `points.json`, `net_meta.json` | Rebuilt 2026-09 from the NPS `NEEN_BND_NationalScenicTrailCenterline_ln` layer (CFPA + AMC survey data) via `scripts/build-net-data.js`. **235.65mi** = 206.81 spine + 28.84 spur; the official 235 total includes the spur. Middletown spur is a dead-end alternate southern terminus (`route_id: "middletown-spur"`, `alt_of: "main"`) joining the spine at mile 16.41, where the Menunkatuck meets the Mattabesett — its mile axis is **appended** (206.81→235.65), not projected, because it substitutes for no stretch of spine (unlike IAT's bifurcation). **The build must split parts at T-junctions before routing**: the Menunkatuck's north end lands 17ft into the *middle* of the 34.97mi Mattabesett line, 6.13mi along it. Without that split the whole line reads as spur, which strands the 6.13mi carrying the main route and opens a phantom 2.98mi "gap" — that bug shipped once. One real gap: **Connecticut River (1.49mi after mile 133.2, Easthampton/South Hadley)**, no pedestrian crossing at all per newenglandtrail.org/thru-hiking — drawn as a dashed connector tagged `route_id: "roadwalk"` (the non-hikeable sense: rendered for continuity, no mileage, no points.json entries) |
 | North Country | `trail.geojson`, `points.json`, `nct_meta.json` | Rebuilt 2026-09 from NCTA's own GIS via `scripts/build-nct-data.js`. **4834.95mi**, 9671 points at **0.5mi**, 8 regions (the states), **0 sections**. Geometry is NCTA `nct_public/2` plus NCTA's own `agol_sht_public/1` for the Superior Hiking Trail, which the centerline omits entirely — that replaces the old build's OSM Overpass injection. Replaces a build whose greedy chainer stranded orphan runs mid-axis: the old geojson had 29 document-order joins over 2mi (worst 360mi), so **a 40mi section drew as 713mi and a 30mi section as 904mi**. Roadwalk is ~31% of the trail, hikeable and counted — `route_type: "roadwalk"`, dashed. GeoJSON dropped 19MB → 4.6MB. See "NCT has no sections" and "NCT mile axis" below |
 | Pacific Crest | `trail.geojson`, `points.json`, `pct_meta.json` | Rebuilt 2026-09 from PCTA's own GIS via `scripts/build-pct-data.js`. **2655.66mi**, 5313 points at **0.5mi**, 6 regions, 29 letter sections. Mile axis is PCTA's *PCT Mile Markers 2026* layer — the old axis was a simplified line rescaled to an assumed 2653.0 and drifted up to 7mi (worst miles 250–750). **PCTA's letter sections do not follow state lines**: CA Section R runs ~27mi into Oregon, so `state` is computed independently, never from the section prefix. One spine, no alternates, no gaps |
 | Pacific Northwest | `trail.geojson`, `points.json`, `pnt_meta.json` | Rebuilt 2026-09 from the USFS Region 6 centerline via `scripts/build-pnt-data.js`. **1210.95mi**, 2423 points at **0.5mi**, 5 regions, **0 sections**. The old axis was the one inherited axis that was *not* wrong — measured, never rescaled, and cleared to within 0.012mi. It was rebuilt because **the Puget Sound ferry was counted as hiking miles**: the old splitter cut the line at its largest coordinate jump, mid-channel, so 4.87mi was drawn as ferry and **0.93mi of open water stayed solid trail**, both on the axis. The ferry now comes from the source attribute, is drawn dashed with `route_id: "roadwalk"` (non-hikeable sense), and carries no mileage. Roadwalk is ~38% of the trail, hikeable and counted — `route_type: "roadwalk"`, dashed. 17.7mi of `route_type: "cross-country"`. GeoJSON 3.7MB → 0.8MB. See "PNT has no placeable sections" and "The PNT ferry" below |
