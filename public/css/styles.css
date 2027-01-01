@@ -384,19 +384,18 @@ th {
   border-bottom: 1px solid var(--border);
   padding: 6px 0;
 }
-/* One row: logo, username, trail selector (trail pages only) on the left;
+/* One row: logo on the left; username, trail selector (trail pages only),
    Settings and Sign Out on the right */
 .app-header .container {
   display: flex;
   align-items: center;
   gap: 16px;
 }
-.app-header .logo { flex-shrink: 0; }
+.app-header .logo { flex-shrink: 0; margin-right: auto; }
 .app-nav {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-left: auto;
   flex-shrink: 0;
 }
 .app-nav .btn { flex-shrink: 0; }
@@ -464,7 +463,7 @@ th {
 }
 
 .logo-text { line-height: 1.2; }
-.logo-tagline { display: block; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
+.logo-tagline { display: block; font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
 /* For small phones, where the header has no room for the tagline */
 .hero-tagline { display: none; margin: -14px 0 24px; font-weight: 600; color: var(--color-primary); }
 .logo img { height: 72px; width: auto; }   /* sets the height of every header */
