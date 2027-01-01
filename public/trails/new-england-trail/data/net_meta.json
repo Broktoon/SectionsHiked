@@ -143,14 +143,15 @@
       "name": null,
       "kind": "alternate",
       "alt_of": "main",
-      "junction_mile": null,
+      "junction_mile": 16.4,
       "junction_sec_mile": null,
       "hikeable": true,
       "miles": 28.8,
       "region_from": "route",
       "region_id": "ct",
       "sec_mile_from": "route",
-      "id_from": "sec_mile"
+      "id_from": "sec_mile",
+      "rejoin_mile": null
     }
   ],
   "hydrate": {
@@ -168,7 +169,7 @@
     "sec_mile_decimals": 1,
     "region_from": "section",
     "emit": {
-      "route_kind": false,
+      "route_kind": true,
       "alt_of": true,
       "junction_mile": false,
       "junction_sec_mile": false

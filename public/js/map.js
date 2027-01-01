@@ -609,7 +609,8 @@ function _addHikeSectionLine(section) {
     const lo   = Math.min(section.start_mile, section.end_mile).toFixed(1);
     const hi   = Math.max(section.start_mile, section.end_mile).toFixed(1);
     const dist = hikedMiles(section).toFixed(1);
-    parts.push(`<strong>Mile ${lo} → ${hi}</strong> &nbsp;(${dist} mi)`);
+    const kind = { side: ' side route', alternate: ' alternate' }[section.route_kind] ?? '';
+    parts.push(`<strong>Mile ${lo} → ${hi}</strong> &nbsp;(${dist} mi${kind})`);
   }
   if (section.states)     parts.push(section.states);
   if (section.date_begun) parts.push(section.date_begun);
@@ -880,6 +881,9 @@ function _snapRecord(p) {
 // separate features with slightly different endpoints, which is why touching
 // routes still read tens of feet apart.
 const ROUTE_LINK_TOL = 0.05;   // miles (264 ft)
+// The same for the two ends of an alternate, which are known to be junctions.
+// The DC River Trail's far end is 284 ft from the nearest main-route point.
+const ALTERNATE_END_TOL = 0.1;
 
 // Adjacency between routes, built once per trail from the points themselves.
 // `junction_mile` in the meta only ever recorded route-to-SPINE attachment, so
@@ -892,7 +896,7 @@ let _routeGraphTrailId = null;
 
 function _buildRouteGraph() {
   if (_routeGraph && _routeGraphTrailId === _pointsTrailId) return _routeGraph;
-  const edges = new Map();        // "a|b" -> { gap, aPt, bPt }
+  const edges = new Map();        // "a|b" -> [{ gap, aPt, bPt }], one per place they meet
   if (!_points || !_points.length) {
     _routeGraph = { adj: new Map(), edges };
     _routeGraphTrailId = _pointsTrailId;
@@ -919,12 +923,34 @@ function _buildRouteGraph() {
         const d = haversine(p.lat, p.lon, q.lat, q.lon);
         if (d > ROUTE_LINK_TOL) continue;
         const k = pid < qid ? pid + '|' + qid : qid + '|' + pid;
-        const cur = edges.get(k);
+        const cur = edges.get(k)?.[0];
         if (cur === undefined || d < cur.gap) {
-          edges.set(k, pid < qid ? { gap: d, aPt: p, bPt: q } : { gap: d, aPt: q, bPt: p });
+          edges.set(k, [pid < qid ? { gap: d, aPt: p, bPt: q } : { gap: d, aPt: q, bPt: p }]);
         }
       }
     }
+  }
+  // An alternate leaves the main route at one end and meets it again at the
+  // other, and which one a hike used matters: keep both. With only the nearer
+  // one, a hike off the far end of an alternate was sent back to the near end
+  // and along the whole stretch of main route it replaces.
+  const trail = TRAILS.find(t => t.id === _pointsTrailId);
+  const main = getMainRoutePoints();
+  for (const id of Object.keys(trail?.alternates ?? {})) {
+    const own = _points.filter(p => p.route_id === id);
+    if (!own.length) continue;
+    const meets = [];
+    for (const tip of [own.reduce((a, b) => (b.mile < a.mile ? b : a)),
+                       own.reduce((a, b) => (b.mile > a.mile ? b : a))]) {
+      let near = null, gap = ALTERNATE_END_TOL;
+      for (const p of main) {
+        const d = haversine(tip.lat, tip.lon, p.lat, p.lon);
+        if (d < gap) { gap = d; near = p; }
+      }
+      // No main route here means this end is a terminus of its own.
+      if (near) meets.push(id < 'main' ? { gap, aPt: tip, bPt: near } : { gap, aPt: near, bPt: tip });
+    }
+    if (meets.length) edges.set(id < 'main' ? id + '|main' : 'main|' + id, meets);
   }
   const adj = new Map();
   for (const k of edges.keys()) {
@@ -939,12 +965,12 @@ function _buildRouteGraph() {
   return _routeGraph;
 }
 
-// The two real points where routes `a` and `b` meet, oriented for the caller.
+// The places where routes `a` and `b` meet, oriented for the caller: each is the
+// point on `a` and the point on `b`.
 function _linkPoints(g, a, b) {
   const k = a < b ? a + '|' + b : b + '|' + a;
-  const e = g.edges.get(k);
-  if (!e) return null;
-  return a < b ? { exit: e.aPt, entry: e.bPt } : { exit: e.bPt, entry: e.aPt };
+  return (g.edges.get(k) ?? []).map(e => (
+    a < b ? { exit: e.aPt, entry: e.bPt } : { exit: e.bPt, entry: e.aPt }));
 }
 
 // Fewest routes crossed, which is what a hiker would actually walk.
@@ -1020,6 +1046,20 @@ function splitAtJunction(a, b) {
     const pt = _points.find(p => (p.route_id ?? 'main') === rid);
     return (pt && pt.route_kind) || fallback || 'side';
   };
+  // Where routes meet in more than one place, take the shortest walk.
+  const choose = (i, from) => {
+    if (i === path.length - 1) return { miles: Math.abs(b.mile - from.mile), links: [] };
+    let best = null;
+    for (const link of _linkPoints(g, path[i], path[i + 1])) {
+      const rest = choose(i + 1, link.entry);
+      if (!rest) continue;
+      const miles = Math.abs(link.exit.mile - from.mile) + rest.miles;
+      if (!best || miles < best.miles) best = { miles, links: [link, ...rest.links] };
+    }
+    return best;
+  };
+  const links = choose(0, a)?.links;
+  if (!links) return null;
   const legs = [];
   let legStart = a;
   for (let i = 0; i < path.length; i++) {
@@ -1029,19 +1069,14 @@ function splitAtJunction(a, b) {
     if (last) {
       legEnd = b;
     } else {
-      const link = _linkPoints(g, rid, path[i + 1]);
-      if (!link) return null;
-      legEnd = _snapRecord(link.exit);
+      legEnd = _snapRecord(links[i].exit);
     }
     legs.push({
       route_id: rid,
       route_kind: kindOf(rid, i === 0 ? a.route_kind : b.route_kind),
       start: legStart, end: legEnd,
     });
-    if (!last) {
-      const link = _linkPoints(g, rid, path[i + 1]);
-      legStart = _snapRecord(link.entry);
-    }
+    if (!last) legStart = _snapRecord(links[i].entry);
   }
   return legs;
 }

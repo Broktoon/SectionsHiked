@@ -16,6 +16,12 @@
 // termini:     [where mile 0 is, where the miles end], in that order.
 // notice:      shown at the top of the trail's page, when it has one.
 // mileNote / mileLabel → replace that wording where it does not fit.
+// alternates:  routes walked INSTEAD of part of the main route, by route_id.
+//              `miles` is the alternate's own length. `replaces` is the main
+//              route's mile at the alternate's mile 0 and at its end: hiking it
+//              earns progress on that stretch (creditedSpan in app.js). Side
+//              routes replace nothing, so they are not listed. Values printed by
+//              scripts/localize-alternates.js; the same as the meta's routes.
 
 const TRAILS = [
   {
@@ -41,11 +47,16 @@ const TRAILS = [
     image: 'Arizona_trail_logo_transparent.png',
     states: ['AZ'],
     termini: ['Mexico border, AZ', 'Utah border, AZ'],
+    alternates: {
+      // Credited by user decision 2026-12-31, though ATA treats it as a detour.
+      p11e: { miles: 17.7, replaces: [165.36, 184.12] },    // Pusch Ridge bypass
+      p33: { miles: 14.87, replaces: [565.5, 596.17] },     // Flagstaff
+    },
   },
   {
     id: 'continental-divide-trail',
     direction: 'NOBO',
-    dataVersion: '2026-09-13',
+    dataVersion: '2026-12-31',
     metaFile: 'cdt_meta.json',
     name: 'Continental Divide Trail',
     color: '#4a7c59',
@@ -53,6 +64,13 @@ const TRAILS = [
     image: 'ContinentalDivideTrailLogo.png',
     states: ['NM','CO','WY','ID','MT'],
     termini: ['Mexico border, NM', 'Canada border, MT'],
+    alternates: {
+      gila: { miles: 106.675, replaces: [173.088, 351.551] },
+      tonahutu: { miles: 4.374, replaces: [1374.416, 1396.513] },
+      anaconda: { miles: 53.094, replaces: [2479.836, 2628.571] },
+      'spotted-bear': { miles: 27.831, replaces: [2833.696, 2876.787] },
+      'chief-mtn': { miles: 27.156, replaces: [3003.516, 3039.979] },   // its own finish
+    },
   },
   {
     id: 'florida-trail',
@@ -70,7 +88,7 @@ const TRAILS = [
   {
     id: 'ice-age-trail',
     direction: 'EABO',
-    dataVersion: '2026-09-12',
+    dataVersion: '2026-12-31',
     metaFile: 'iat_meta.json',
     name: 'Ice Age Trail',
     color: '#4a7c59',
@@ -78,6 +96,8 @@ const TRAILS = [
     image: 'ice_age_trail_logo.jpg',
     states: ['WI'],
     termini: ['Interstate SP, WI', 'Potawatomi SP, WI'],
+    // IATA: a Thousand-Miler may walk either side of the bifurcation.
+    alternates: { 'west-alt': { miles: 80.585, replaces: [590.048, 674.372] } },   // Baraboo
   },
   {
     id: 'natchez-trace-trail',
@@ -95,14 +115,15 @@ const TRAILS = [
   {
     id: 'new-england-trail',
     direction: 'NOBO',
-    dataVersion: '2026-09-13',
+    dataVersion: '2026-12-31',
     metaFile: 'net_meta.json',
     name: 'New England Trail',
     color: '#4a7c59',
-    totalMiles: 235, // official NPS/newenglandtrail.org figure; our own geometry (208.3mi via mile markers, ~184mi via raw geometry) predates trail extensions and undersamples the MA section — see CLAUDE.md
+    totalMiles: 206.8, // main route, Guilford start; the published 235 adds the Middletown start's 28.8 — see CLAUDE.md
     image: 'new_england_trail-logo.png',
     states: ['CT','MA'],
     termini: ['Long Island Sound, CT', 'NH border, MA'],
+    alternates: { 'middletown-spur': { miles: 28.8, replaces: [16.4, 0] } },   // its own start
   },
   {
     id: 'north-country-trail',
@@ -155,6 +176,7 @@ const TRAILS = [
     // progress is spine mileage, and the badges carry their own denominators.
     // The old 830 was a guess, and its termini named neither actual end.
     totalMiles: 529.14,
+    alternates: { 'alt-1': { miles: 7.24, replaces: [322.7, 352.25] } },   // DC River Trail
     image: 'potomac_trail_logo.png',
     // VA stays listed: no spine mile is in Virginia, but ~190mi of side routes are.
     states: ['PA','MD','DC','VA'],

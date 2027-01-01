@@ -12,7 +12,7 @@
 //   - turning the setting off removes every projection, with nothing to undo;
 //   - a hike logged on BOTH trails over the same ground is not counted twice,
 //     because projected spans are unioned with the trail's own spans like any
-//     other row (spineMiles in app.js).
+//     other row (progressMiles in app.js).
 //
 // THE TABLE. Each overlap pairs trail `a` with trail `b` as a list of runs. A
 // run maps one route of `a` onto one route of `b` as pairs

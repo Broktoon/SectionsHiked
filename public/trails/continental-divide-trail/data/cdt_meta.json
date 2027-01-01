@@ -1448,7 +1448,7 @@
       "name": null,
       "kind": "alternate",
       "alt_of": "main",
-      "junction_mile": null,
+      "junction_mile": 2479.836,
       "junction_sec_mile": null,
       "hikeable": true,
       "miles": 53.094,
@@ -1457,15 +1457,15 @@
       "section_id": "alt-anaconda",
       "section_name": "Anaconda Cutoff",
       "sec_mile_from": "route",
-      "sec_mile_scale": 2.79694,
-      "id_from": "sec_mile"
+      "id_from": "sec_mile",
+      "rejoin_mile": 2628.571
     },
     {
       "id": "chief-mtn",
       "name": null,
       "kind": "alternate",
       "alt_of": "main",
-      "junction_mile": null,
+      "junction_mile": 3003.516,
       "junction_sec_mile": null,
       "hikeable": true,
       "miles": 27.156,
@@ -1474,14 +1474,15 @@
       "section_id": "128",
       "section_name": "Many Glacier to Chief Mountain Border Crossing",
       "sec_mile_from": "route",
-      "id_from": "sec_mile"
+      "id_from": "sec_mile",
+      "rejoin_mile": null
     },
     {
       "id": "gila",
       "name": null,
       "kind": "alternate",
       "alt_of": "main",
-      "junction_mile": null,
+      "junction_mile": 173.088,
       "junction_sec_mile": null,
       "hikeable": true,
       "miles": 106.675,
@@ -1490,15 +1491,15 @@
       "section_id": "alt-gila",
       "section_name": "Gila River Route",
       "sec_mile_from": "route",
-      "sec_mile_scale": 1.67331,
-      "id_from": "sec_mile"
+      "id_from": "sec_mile",
+      "rejoin_mile": 351.551
     },
     {
       "id": "spotted-bear",
       "name": null,
       "kind": "alternate",
       "alt_of": "main",
-      "junction_mile": null,
+      "junction_mile": 2833.696,
       "junction_sec_mile": null,
       "hikeable": true,
       "miles": 27.831,
@@ -1507,26 +1508,26 @@
       "section_id": "alt-spotted-bear",
       "section_name": "Spotted Bear Route",
       "sec_mile_from": "route",
-      "sec_mile_scale": 1.563,
-      "id_from": "sec_mile"
+      "id_from": "sec_mile",
+      "rejoin_mile": 2876.787
     },
     {
       "id": "tonahutu",
       "name": null,
       "kind": "alternate",
       "alt_of": "main",
-      "junction_mile": null,
+      "junction_mile": 1374.416,
       "junction_sec_mile": null,
       "hikeable": true,
-      "miles": 4.37,
+      "miles": 4.374,
       "region_from": "route",
       "region_id": "colorado",
       "section_id": "068",
       "section_name": "Grand Lake to Big Meadows",
       "sec_mile_from": "route",
       "sec_mile_decimals": 2,
-      "sec_mile_scale": 5.03,
-      "id_from": "sec_mile"
+      "id_from": "sec_mile",
+      "rejoin_mile": 1396.513
     }
   ],
   "hydrate": {
@@ -1541,7 +1542,7 @@
     "sec_mile_decimals": 3,
     "region_from": "section",
     "emit": {
-      "route_kind": false,
+      "route_kind": true,
       "alt_of": true,
       "junction_mile": false,
       "junction_sec_mile": false

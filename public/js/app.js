@@ -92,17 +92,34 @@ function hikedMiles(section) {
   return section.hiked_miles ?? hikeSectionMiles(section);
 }
 
-// Progress counts SPINE mileage only, against the trail's spine-length
-// totalMiles. A side route is additional to the spine and an alternate
-// substitutes for part of it, so neither belongs in that fraction — a Mount
-// Vernon Trail hike would otherwise advance a Potomac Heritage thru-hike.
+// PROGRESS is a share of the trail's main route, so its denominator is the main
+// route's length and every hike is turned into a span of main-route miles:
+//   - on the main route, that is the hike itself;
+//   - on an alternate, it is the stretch the alternate replaces, in proportion
+//     (half of the Gila earns half of the 178.5 miles it replaces). The same
+//     rule as a relocated stretch, and as the trails' own completion rules
+//     where they have one: IATA takes either side of its bifurcation, CDTC
+//     does not consider alternates. User decision 2026-12-31;
+//   - on a side route it is nothing: that is extra, and replaces no miles.
 //
-// Those miles are still recorded, and the two completion badges (spine
-// complete; spine plus every alternate and side route) read route_kind
-// directly. Rows written before the column existed default to 'spine', which
-// is right: no trail offered a loggable off-spine route until Potomac Heritage.
-function isSpineHikeSection(section) {
-  return (section.route_kind ?? 'spine') === 'spine';
+// So progress and the distance walked are two numbers (walkedMiles below). The
+// two completion badges will read route_kind directly: "every route" still
+// means walking every route.
+//
+// Rows written before route_kind existed default to 'spine', which is right: no
+// trail offered a loggable off-spine route until Potomac Heritage.
+function creditedSpan(section) {
+  const ends = [section.start_mile, section.end_mile];
+  const kind = section.route_kind ?? 'spine';
+  if (kind === 'alternate') {
+    const trail = TRAILS.find(t => t.id === section.trail_id);
+    const alt = trail?.alternates?.[section.route_id];
+    if (!alt) return null;
+    const [from, to] = alt.replaces;
+    const onMain = mile => from + (to - from) * Math.min(1, Math.max(0, mile / alt.miles));
+    return ends.map(onMain).sort((a, b) => a - b);
+  }
+  return kind === 'spine' ? ends.sort((a, b) => a - b) : null;
 }
 
 // Total length of a set of [lo, hi] mile spans, counting ground once however
@@ -132,28 +149,20 @@ function _unionSpanMiles(spans) {
   return total + (hi - lo);
 }
 
-// Miles of SPINE actually covered — ground, not rows.
+// Miles of ground covered by `sections`, counting each stretch once.
 //
 // This used to sum each row's own length, so two sections overlapping by a
-// mile reported that mile twice and progress could run past 100%. Overlap was
-// awkward to create while saved section lines swallowed map taps; once they
-// stopped, it became one tap away.
+// mile reported that mile twice and progress could run past 100%.
 //
-// Spans are unioned per trail AND per route, because a mile number only means
-// something on one axis: a side route's mile restarts at zero, so its mile 3
-// and the spine's mile 3 are hundreds of miles apart and must never merge.
-// isSpineHikeSection has already dropped off-spine rows, but rows written before
-// route_kind existed default to 'spine', so keying on the route as well is a
-// cheap guard against one of those actually being elsewhere.
+// `spanOf` says which miles a row covers, `axisOf` which axis they are on. Spans
+// are unioned per trail AND per axis, because a mile number only means something
+// on one axis: an alternate's mile restarts at zero, so its mile 3 and the main
+// route's mile 3 are hundreds of miles apart and must never merge.
 //
-// Each span is sorted low-to-high before use. start_mile is simply whichever
-// end was tapped FIRST, so a row can hold the higher mile in start_mile; left
-// alone that is a negative span, which would subtract from the total.
-//
-// This is not a statement about which way anyone walked. Nothing here records
-// or reads travel direction, and nothing should: a stretch of trail is hiked
-// or it is not. The old sum hid the same normalisation inside
-// Math.abs(end_mile - start_mile); a union cannot, so it is spelled out.
+// Spans run low to high. start_mile is simply whichever end was tapped FIRST,
+// so a row can hold the higher mile in start_mile. That is not a statement
+// about which way anyone walked. Nothing here records or reads travel
+// direction, and nothing should: a stretch of trail is hiked or it is not.
 // Anything about out-and-back lives in trip_type, and only there.
 //
 // Rows with no miles — a cross-route hike the router could not link — have no
@@ -161,29 +170,43 @@ function _unionSpanMiles(spans) {
 // their straight-line distance. Two such rows over the same ground will still
 // double-count; that is the honest limit of a row that states no miles, and
 // dropping them would be worse.
-function spineMiles(sections) {
+function _coveredMiles(sections, spanOf, axisOf) {
   const byAxis = new Map();
   let unplaced = 0;
 
   for (const section of sections) {
-    if (!isSpineHikeSection(section)) continue;
     if (section.start_mile == null || section.end_mile == null) {
-      unplaced += hikeSectionMiles(section);
+      if ((section.route_kind ?? 'spine') === 'spine') unplaced += hikeSectionMiles(section);
       continue;
     }
-    const key = (section.trail_id ?? '') + '|' + (section.route_id ?? 'main');
-    if (!byAxis.has(key)) byAxis.set(key, []);
+    const key = (section.trail_id ?? '') + '|' + axisOf(section);
     for (const part of creditedPieces(section)) {
-      byAxis.get(key).push([
-        Math.min(part.start_mile, part.end_mile),
-        Math.max(part.start_mile, part.end_mile),
-      ]);
+      const span = spanOf(part);
+      if (!span) continue;
+      if (!byAxis.has(key)) byAxis.set(key, []);
+      byAxis.get(key).push(span);
     }
   }
 
   let total = unplaced;
   for (const spans of byAxis.values()) total += _unionSpanMiles(spans);
   return total;
+}
+
+// Main-route miles earned. An alternate and the stretch it replaces land on the
+// same axis, so hiking both counts that stretch once.
+function progressMiles(sections) {
+  return _coveredMiles(sections, creditedSpan, () => 'main');
+}
+
+// Miles walked on the main route and its alternates, each on its own axis. Side
+// routes are left out, as they are from progress.
+function walkedMiles(sections) {
+  return _coveredMiles(
+    sections,
+    s => (s.route_kind === 'side' ? null : [s.start_mile, s.end_mile].sort((a, b) => a - b)),
+    s => s.route_id ?? 'main',
+  );
 }
 
 function formatDate(dateStr) {
@@ -194,7 +217,7 @@ function formatDate(dateStr) {
 }
 
 function _trailCardHtml(trail) {
-  const miles = spineMiles(trailHikeSections(trail.id));
+  const miles = progressMiles(trailHikeSections(trail.id));
   const pct = Math.min(100, (miles / trail.totalMiles) * 100);
   const statsText = miles > 0
     ? `${miles.toFixed(1)} of ${trail.totalMiles.toLocaleString()} mi &mdash; ${pct < 0.1 ? '<0.1' : pct.toFixed(1)}%`
@@ -246,11 +269,16 @@ function renderTrailInfo(trail, sections) {
   document.getElementById('info-end').textContent = trail.termini[1];
 
   // Progress facts
-  const miles = spineMiles(sections);
+  const miles = progressMiles(sections);
+  const walked = walkedMiles(sections);
   const pct = Math.min(100, (miles / trail.totalMiles) * 100);
 
   document.getElementById('info-hiked').textContent =
-    miles > 0 ? `${miles.toFixed(1)} mi` : '—';
+    walked > 0 ? `${walked.toFixed(1)} mi` : '—';
+  // The two differ only once an alternate has been hiked, so say why then.
+  const note = document.getElementById('info-alt-note');
+  note.classList.toggle('hidden', Math.abs(miles - walked) < 0.05);
+  note.textContent = `Your progress is ${miles.toFixed(1)} mi: an alternate route counts as the stretch of main trail it replaces.`;
   document.getElementById('info-pct').textContent =
     pct > 0 ? (pct < 0.1 ? '<0.1%' : `${pct.toFixed(1)}%`) : '—';
   // Count hikes, not rows: one hike can be several rows, either split where it
@@ -396,21 +424,17 @@ function openHikeSectionDrawer(start, end, states) {
   _drawerOpen = true;
   _floraEntries = [];
 
-  const miles = !start ? 0
-    : (start.mile != null && end.mile != null)
-      ? Math.abs(end.mile - start.mile)
-      : haversine(start.lat, start.lng, end.lat, end.lng);
+  // Described from the rows it will be saved as: miles on two routes cannot be
+  // subtracted from each other.
   let summary;
   if (!start) {
     summary = _edit.summary;
-  } else if (start.mile != null && end.mile != null) {
-    const lo = Math.min(start.mile, end.mile).toFixed(1);
-    const hi = Math.max(start.mile, end.mile).toFixed(1);
-    summary = `${miles.toFixed(1)} mi · Mile ${lo} → ${hi}`;
   } else {
-    summary = `~${miles.toFixed(1)} mi`;
+    const hike = { rows: _hikeSectionRows({}) };
+    const rowStates = new Set(hike.rows.flatMap(r => (r.states ?? '').split(' · ')).filter(Boolean));
+    summary = [_hikeMilesText(hike), _hikeRangeText(hike), [...rowStates].join(' · ')]
+      .filter(Boolean).join(' · ');
   }
-  if (start && states) summary += ` · ${states}`;
   document.getElementById('drawer-section-summary').textContent = summary;
 
   const today = new Date().toISOString().slice(0, 10);

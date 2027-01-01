@@ -715,6 +715,13 @@ a.logo { text-decoration: none; }
   padding: 2px 0;
   line-height: 1.45;
 }
+.trail-stat-note {
+  margin: 2px 0 6px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
 .trail-stat-label {
   font-size: 12px;
   color: var(--muted);

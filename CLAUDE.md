@@ -141,6 +141,7 @@ public/                          ← everything served to users
 
 scripts/                         ← never served; trail builds and release tools
   resnap-hikes.js                ← re-measures hikes when trail data changes
+  localize-alternates.js         ← gives alternates their own miles; run after some builds
   test-resnap-hikes.js           ← its tests
 
 worker/index.js                  ← never served; daily check that keeps the free-plan
@@ -274,7 +275,22 @@ feeds the mixed-route auto-split described below.
 
 **Why it exists:** SectionsHiked issues two accomplishments — main spine fully
 hiked, and spine plus every alternate and side route hiked. Badges are predicates
-over `route_kind`. The main progress bar counts **spine mileage only**.
+over `route_kind`.
+
+**Progress: an alternate earns the stretch of spine it replaces** (user decision
+2026-12-31), in proportion, and that stretch counts once however it was hiked.
+Side routes earn none. The Gila is 106.7mi walked and 178.5mi of progress, so the
+two are separate numbers: `progressMiles()` and `walkedMiles()` in `app.js`. The
+stretches are `alternates` in `trails.js`, and must match the meta routes
+(`miles`, `junction_mile`, `rejoin_mile`). `totalMiles` is the spine alone. Why:
+IATA accepts either side of its bifurcation and CDTC does not consider
+alternates; it is also the relocation rule. Pusch Ridge is credited too.
+
+**An alternate has its own miles, from 0**, like every off-spine route. The CDT,
+IAT and NET builds still write the old numbering (stretched over, or appended to,
+the spine): run `scripts/localize-alternates.js` after any of them. It also puts
+a spine point at each junction. The app links an alternate at both ends and takes
+the shorter walk.
 
 ### `route_id` vs `route_type` — two different roadwalks
 
@@ -310,9 +326,8 @@ centerline; `build-at-data.js` writes the canonical files directly), AZT
 Towpath (built canonical from the start).
 **Legacy, still to migrate: Florida** (uses `axis_mile`, no `route_id`).
 
-`route_kind` is populated on **PHT, C&O and AZT** so far. FT, NET and the other
-alternate-bearing trails need a later pass to adopt it; their existing
-`route_id`/`alt_of` tagging stays valid in the meantime.
+`route_kind` is emitted on every trail with an off-spine route (PHT, AZT, CDT,
+IAT, NET) except Florida, which waits for its rebuild.
 
 ### Planned `hike_sections` additions
 
@@ -324,7 +339,7 @@ together, and a future `hikes` parent table needs no backfill).
 **A hike crossing between routes must become one row per continuous span on one
 route** — the app splits at the junction. One row spanning two routes makes
 `end_mile - start_mile` meaningless and makes `_sliceTrailCoords` fall back to a
-straight line. This is broken today on every alternate-bearing trail.
+straight line. `splitAtJunction` in `map.js` does this.
 
 ---
 
@@ -426,7 +441,7 @@ Use `#4a7c59` (forest green) as the primary trail color — distinct from TrailT
 | Florida | `trails.geojson`, `points.json` | Note: plural filename |
 | Ice Age | `trail.geojson`, `points.json`, `iat_meta.json` | Rebuilt 2026-09 from IATA's official `IAT_Segments_CR` layer. **1153.1mi** (701.6 certified + 451.4 connecting), 126 sections. Main spine follows the **east bifurcation**; Baraboo is the alternate (`route_id: "west-alt"`, 80.6mi). Connecting routes are hikeable and count toward mileage — tagged `route_type: "roadwalk"`, rendered dashed. Opposite of Natchez. Full source and build notes in TrailTemps CLAUDE.md, "IAT Geometry Source" |
 | Natchez Trace | `trail.geojson`, `points.json` | 5 disconnected sections |
-| New England | `trail.geojson`, `points.json`, `net_meta.json` | Rebuilt 2026-09 from the NPS `NEEN_BND_NationalScenicTrailCenterline_ln` layer (CFPA + AMC survey data) via `scripts/build-net-data.js`. **235.65mi** = 206.81 spine + 28.84 spur; the official 235 total includes the spur. Middletown spur is a dead-end alternate southern terminus (`route_id: "middletown-spur"`, `alt_of: "main"`) joining the spine at mile 16.41, where the Menunkatuck meets the Mattabesett — its mile axis is **appended** (206.81→235.65), not projected, because it substitutes for no stretch of spine (unlike IAT's bifurcation). **The build must split parts at T-junctions before routing**: the Menunkatuck's north end lands 17ft into the *middle* of the 34.97mi Mattabesett line, 6.13mi along it. Without that split the whole line reads as spur, which strands the 6.13mi carrying the main route and opens a phantom 2.98mi "gap" — that bug shipped once. One real gap: **Connecticut River (1.49mi after mile 133.2, Easthampton/South Hadley)**, no pedestrian crossing at all per newenglandtrail.org/thru-hiking — drawn as a dashed connector tagged `route_id: "roadwalk"` (the non-hikeable sense: rendered for continuity, no mileage, no points.json entries) |
+| New England | `trail.geojson`, `points.json`, `net_meta.json` | Rebuilt 2026-09 from the NPS `NEEN_BND_NationalScenicTrailCenterline_ln` layer (CFPA + AMC survey data) via `scripts/build-net-data.js`. **235.65mi** = 206.81 spine + 28.84 spur; the official 235 total includes the spur. Middletown spur is a dead-end alternate southern terminus (`route_id: "middletown-spur"`, `alt_of: "main"`) joining the spine at mile 16.41, where the Menunkatuck meets the Mattabesett — its miles run 0→28.8 from that junction (the build still writes them **appended**, 206.81→235.65), and it earns spine miles 0–16.4, the other start (unlike IAT's bifurcation). **The build must split parts at T-junctions before routing**: the Menunkatuck's north end lands 17ft into the *middle* of the 34.97mi Mattabesett line, 6.13mi along it. Without that split the whole line reads as spur, which strands the 6.13mi carrying the main route and opens a phantom 2.98mi "gap" — that bug shipped once. One real gap: **Connecticut River (1.49mi after mile 133.2, Easthampton/South Hadley)**, no pedestrian crossing at all per newenglandtrail.org/thru-hiking — drawn as a dashed connector tagged `route_id: "roadwalk"` (the non-hikeable sense: rendered for continuity, no mileage, no points.json entries) |
 | North Country | `trail.geojson`, `points.json`, `nct_meta.json` | Rebuilt 2026-09 from NCTA's own GIS via `scripts/build-nct-data.js`. **4834.95mi**, 9671 points at **0.5mi**, 8 regions (the states), **0 sections**. Geometry is NCTA `nct_public/2` plus NCTA's own `agol_sht_public/1` for the Superior Hiking Trail, which the centerline omits entirely — that replaces the old build's OSM Overpass injection. Replaces a build whose greedy chainer stranded orphan runs mid-axis: the old geojson had 29 document-order joins over 2mi (worst 360mi), so **a 40mi section drew as 713mi and a 30mi section as 904mi**. Roadwalk is ~31% of the trail, hikeable and counted — `route_type: "roadwalk"`, dashed. GeoJSON dropped 19MB → 4.6MB. See "NCT has no sections" and "NCT mile axis" below |
 | Pacific Crest | `trail.geojson`, `points.json`, `pct_meta.json` | Rebuilt 2026-09 from PCTA's own GIS via `scripts/build-pct-data.js`. **2655.66mi**, 5313 points at **0.5mi**, 6 regions, 29 letter sections. Mile axis is PCTA's *PCT Mile Markers 2026* layer — the old axis was a simplified line rescaled to an assumed 2653.0 and drifted up to 7mi (worst miles 250–750). **PCTA's letter sections do not follow state lines**: CA Section R runs ~27mi into Oregon, so `state` is computed independently, never from the section prefix. One spine, no alternates, no gaps |
 | Pacific Northwest | `trail.geojson`, `points.json`, `pnt_meta.json` | Rebuilt 2026-09 from the USFS Region 6 centerline via `scripts/build-pnt-data.js`. **1210.95mi**, 2423 points at **0.5mi**, 5 regions, **0 sections**. The old axis was the one inherited axis that was *not* wrong — measured, never rescaled, and cleared to within 0.012mi. It was rebuilt because **the Puget Sound ferry was counted as hiking miles**: the old splitter cut the line at its largest coordinate jump, mid-channel, so 4.87mi was drawn as ferry and **0.93mi of open water stayed solid trail**, both on the axis. The ferry now comes from the source attribute, is drawn dashed with `route_id: "roadwalk"` (non-hikeable sense), and carries no mileage. Roadwalk is ~38% of the trail, hikeable and counted — `route_type: "roadwalk"`, dashed. 17.7mi of `route_type: "cross-country"`. GeoJSON 3.7MB → 0.8MB. See "PNT has no placeable sections" and "The PNT ferry" below |
