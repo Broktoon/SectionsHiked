@@ -9,11 +9,11 @@
  *         (layer 3): 44 features, one per passage, with a Z in feet.
  *         Generalised by the server to ~5.5m; the full line is ~58MB.
  *
- * WHAT WAS WRONG  The old points were spaced along a longer, noisier line than
- * the official passage lengths their labels came from. Miles ran ahead of the
- * ground all the way up, ending 84mi out (882.5 on an ~800mi trail): "Passage
- * 12" points already sat miles away from Passage 12, and "Passage 43" held
- * everything from the Grand Canyon to Utah. The line itself was always right.
+ * WHAT WAS WRONG  The old main route (882.5mi) ran through BOTH alternates as
+ * well as the passages they replace, with straight lines between, and covered
+ * Passage 26 about twice. Passage labels came from official lengths instead, so
+ * the two drifted apart from Passage 12 on, and "Passage 43" held everything
+ * from the Grand Canyon to Utah. The line itself was always right.
  *
  * ROUTES  One spine, route_id "main": passages 1-43 except 33, in order. The
  * passages are SECTIONS of it. Two alternates, each on its own miles from 0:
