@@ -207,15 +207,15 @@ function isHikeLogOpen() {
   return !document.getElementById('log-view').classList.contains('hidden');
 }
 
-// Opened from a trail page the log starts on that trail; from the dashboard it
-// starts on all of them.
-function showHikeLog(trailId) {
+// Opened from a trail page the log starts on that trail, unless `all` is set;
+// from the dashboard it starts on all of them.
+function showHikeLog(trailId, { all = false } = {}) {
   exitSelectMode();
   exitFormMode();
   closeHikeSectionDrawer();
   _setLogMapLoading(false);
   _logReturnTrailId = trailId ?? null;
-  _logFilter = trailId ?? '';
+  _logFilter = all ? '' : trailId ?? '';
   _logSelected = null;
   document.getElementById('log-back-btn').textContent =
     `← ${trailId ? trailName(trailId) : 'Dashboard'}`;

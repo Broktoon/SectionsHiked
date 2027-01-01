@@ -36,6 +36,7 @@
             <div id="trail-selector-list"></div>
             <div class="trail-selector-sep"></div>
             <button class="trail-selector-item" id="trail-selector-dashboard" type="button">Dashboard</button>
+            <button class="trail-selector-item" id="trail-selector-log" type="button">Hike Log</button>
             <a class="trail-selector-item trail-selector-home" href="/index.html">&#8592; Home</a>
           </div>
         </div>
@@ -218,7 +219,11 @@
         <button class="link-btn log-back" id="log-back-btn" type="button">&#8592; Dashboard</button>
         <div class="log-top">
           <h2>Hike Log <span class="log-count" id="log-count" role="status"></span></h2>
-          <select id="log-trail-filter" aria-label="Show hikes on"></select>
+          <label class="log-filter">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V20l-4-2v-4.5z"/></svg>
+            <span>Filter by trail:</span>
+            <select id="log-trail-filter"></select>
+          </label>
         </div>
       </div>
       <!-- Pinned while the list scrolls. #map itself is moved in here while the

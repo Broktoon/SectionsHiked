@@ -1640,8 +1640,19 @@ a.logo { text-decoration: none; }
 }
 .log-top h2 { margin: 0; }
 .log-count { margin-left: 6px; font-size: 14px; font-weight: 400; color: var(--muted); }
+.log-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.log-filter svg, .log-filter span { flex-shrink: 0; }
 .log-top select {
   min-height: 44px;
+  min-width: 0;
   max-width: 100%;
   font-family: var(--font);
   font-size: 16px;               /* under 16px iOS zooms the page on focus */

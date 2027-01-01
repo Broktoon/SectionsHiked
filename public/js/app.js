@@ -301,6 +301,13 @@ function initTrailSelector() {
     showDashboard();
   });
 
+  // Every trail's hikes, as from the dashboard, with the way back to this trail.
+  document.getElementById('trail-selector-log').addEventListener('click', () => {
+    closeTrailSelector();
+    _endEdit();
+    showHikeLog(_currentTrail?.id, { all: true });
+  });
+
   document.addEventListener('click', () => closeTrailSelector());
 }
 
