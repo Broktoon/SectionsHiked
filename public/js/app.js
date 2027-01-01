@@ -19,9 +19,8 @@ let _edit = null;
 // yet) behaves exactly as the defaults say.
 const SETTINGS_DEFAULTS = {
   // Count a hike on every trail that shares its ground (shared-miles.js).
-  // Off by default: it changes what the progress bars mean, so it is the
-  // hiker's choice to make.
-  share_overlapping_miles: false,
+  // On by default (user decision 2027-01-01); a hiker can turn it off.
+  share_overlapping_miles: true,
   // Ask the hiker about hikes on a relocated stretch of trail (reroutes.js).
   // Off means credit is kept without asking. Small moves never ask.
   review_major_reroutes: true,

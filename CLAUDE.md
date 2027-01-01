@@ -998,7 +998,7 @@ alternates. `ELEVATION = 'none'`.
 
 ### Shared miles — one hike, counted on every trail sharing its ground
 
-User setting `share_overlapping_miles` (default **off**), stored in
+User setting `share_overlapping_miles` (default **on** since 2027-01-01), stored in
 `profiles.settings` and changed from the header's Settings panel. With it on, a
 hike logged on one trail also shows and counts on any trail sharing that
 ground. **It draws exactly like a hike logged there** (solid green — the user
