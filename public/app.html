@@ -24,7 +24,7 @@
 
     <header class="app-header">
       <div class="container">
-        <a class="logo" href="/" aria-label="SectionsHiked home"><img src="/images/sectionshiked-logo.svg" alt="" width="82" height="72"><span class="logo-text">SectionsHiked<span class="logo-tagline">Every section counts</span></span></a>
+        <a class="logo" href="/" aria-label="SectionsHiked home"><img src="/images/sectionshiked-logo.svg" alt="" width="82" height="72"><span class="logo-text">SectionsHiked<span class="logo-tagline">Because every section counts</span></span></a>
         <span id="username-label" class="username-label"></span>
         <!-- Trail pages only (see .trail-selector in styles.css) -->
         <div class="trail-selector" id="trail-selector">
@@ -72,7 +72,7 @@
       <!-- Instructions — always visible above map and stats -->
       <div class="track-instructions">
         <div class="container">
-          <p>Track sections you've hiked using <strong>Map mode</strong> (tap two points on the trail) or <strong>Form mode</strong> (enter start and end mile markers). <span id="mile-note">Miles are northbound (NOBO) and may differ from trail signs and guidebooks.</span></p>
+          <p>Track sections you've hiked using <strong>Map mode</strong> (tap two points on the trail) or <strong>Form mode</strong> (enter start and end mile markers). <span id="mile-note"></span></p>
         </div>
       </div>
 
@@ -115,7 +115,7 @@
               <select id="form-start-state" class="form-endpoint-select">
                 <option value="" disabled selected>— select state —</option>
               </select>
-              <div class="form-endpoint-mile-label">Northbound mile</div>
+              <div class="form-endpoint-mile-label">Mile</div>
               <input type="number" id="form-start-mile" class="form-endpoint-mile" min="0" step="0.1" placeholder="e.g. 31.5">
             </div>
             <div class="form-endpoint-group">
@@ -123,7 +123,7 @@
               <select id="form-end-state" class="form-endpoint-select">
                 <option value="" disabled selected>— select state —</option>
               </select>
-              <div class="form-endpoint-mile-label">Northbound mile</div>
+              <div class="form-endpoint-mile-label">Mile</div>
               <input type="number" id="form-end-mile" class="form-endpoint-mile" min="0" step="0.1" placeholder="e.g. 46.2">
             </div>
           </div>

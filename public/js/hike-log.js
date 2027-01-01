@@ -152,6 +152,15 @@ function _hikeHeadlineHtml(hike) {
     ${reviewBadgeHtml(hike)}`;
 }
 
+// The trail's logo beside a Hike Log entry. Its name is read out only when the
+// entry does not already say it in words.
+function _hikeLogoHtml(hike, named) {
+  const trail = TRAILS.find(t => t.id === hike.trailId);
+  return trail?.image
+    ? `<img class="hike-logo" src="/images/${escapeHtml(trail.image)}" alt="${named ? '' : escapeHtml(trail.name)}" loading="lazy">`
+    : '';
+}
+
 function _loggedOnHtml(hike) {
   return hike.loggedOn === hike.trailId ? ''
     : `<span class="hike-shared">Logged on ${escapeHtml(trailName(hike.loggedOn))}</span>`;
@@ -359,6 +368,7 @@ function renderHikeLog() {
       ${idxs.map(i => `
         <details class="log-hike" data-key="${escapeHtml(hikes[i].key)}">
           <summary class="hike-row">
+            ${_hikeLogoHtml(hikes[i], !_logFilter)}
             ${_hikeHeadlineHtml(hikes[i])}
             ${_logFilter ? '' : `<span class="hike-trail">${escapeHtml(trailName(hikes[i].trailId))}</span>`}
             ${_loggedOnHtml(hikes[i])}

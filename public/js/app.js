@@ -41,8 +41,18 @@ const TRAIL_GROUPS = [
 ];
 const trailCategory = t => t.category ?? 'nst';
 
-const DEFAULT_MILE_NOTE = 'Miles are northbound (NOBO) and may differ from trail signs and guidebooks.';
-const DEFAULT_MILE_LABEL = 'Northbound mile';
+const DIRECTION_WORDS = { NOBO: 'northbound', SOBO: 'southbound', EABO: 'eastbound', WEBO: 'westbound' };
+
+// Which way a trail's miles count up, in words: from its direction and termini
+// in trails.js, unless the trail carries its own wording.
+function mileNote(trail) {
+  return trail.mileNote ?? `Miles are ${DIRECTION_WORDS[trail.direction]} (${trail.direction}), from ${trail.termini[0]} to ${trail.termini[1]}, and may differ from trail signs and guidebooks.`;
+}
+
+function mileLabel(trail) {
+  const word = DIRECTION_WORDS[trail.direction];
+  return trail.mileLabel ?? `${word[0].toUpperCase()}${word.slice(1)} mile`;
+}
 
 const STATE_NAMES = {
   AL:'Alabama', AZ:'Arizona', CA:'California', CO:'Colorado',
@@ -312,11 +322,9 @@ async function showTrail(trailId) {
   hideHikeLog();
   document.getElementById('map-view').classList.remove('hidden');
   document.getElementById('map-trail-name').textContent = trail.name;
-  // Not every trail numbers its miles northbound: the C&O counts towpath
-  // mileposts upstream from Georgetown.
-  document.getElementById('mile-note').textContent = trail.mileNote ?? DEFAULT_MILE_NOTE;
+  document.getElementById('mile-note').textContent = mileNote(trail);
   document.querySelectorAll('.form-endpoint-mile-label').forEach(el => {
-    el.textContent = trail.mileLabel ?? DEFAULT_MILE_LABEL;
+    el.textContent = mileLabel(trail);
   });
 
   const sections = trailHikeSections(trailId);
@@ -563,7 +571,7 @@ async function saveHikeSection() {
 }
 
 // Populate a state <select> from the currently loaded points.json.
-// States appear in northbound (NOBO) order with their mile range shown.
+// States appear in mile order with their mile range shown.
 function _buildStateOptions(selectEl) {
   const points = getLoadedPoints();
   selectEl.innerHTML = '';
@@ -577,7 +585,7 @@ function _buildStateOptions(selectEl) {
 
   if (!points || points.length === 0) return;
 
-  // Derive NOBO state order from mile-sorted points
+  // Derive state order from mile-sorted points
   const sorted = [...points].sort((a, b) => (a.mile ?? 0) - (b.mile ?? 0));
   const stateOrder = [];
   const seen = new Set();

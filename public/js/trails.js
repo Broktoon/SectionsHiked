@@ -11,12 +11,15 @@
 //              every hike logged (hike_sections.axis_version). Change it in the
 //              same commit as the data, then re-measure the hikes: see "When
 //              trail data changes" in CLAUDE.md.
-// mileNote / mileLabel → override the NOBO wording for trails whose miles
-//              are not northbound.
+// direction:   which way this trail's miles count up: NOBO, SOBO, EABO or WEBO.
+//              With termini it makes the mile wording on the trail's page.
+// termini:     [where mile 0 is, where the miles end], in that order.
+// mileNote / mileLabel → replace that wording where it does not fit.
 
 const TRAILS = [
   {
     id: 'appalachian-trail',
+    direction: 'NOBO',
     dataVersion: '2026-12-29',
     metaFile: 'at_meta.json',
     name: 'Appalachian Trail',
@@ -28,6 +31,7 @@ const TRAILS = [
   },
   {
     id: 'arizona-trail',
+    direction: 'NOBO',
     dataVersion: '2026-09-07',
     name: 'Arizona Trail',
     color: '#4a7c59',
@@ -38,6 +42,7 @@ const TRAILS = [
   },
   {
     id: 'continental-divide-trail',
+    direction: 'NOBO',
     dataVersion: '2026-09-13',
     metaFile: 'cdt_meta.json',
     name: 'Continental Divide Trail',
@@ -49,6 +54,7 @@ const TRAILS = [
   },
   {
     id: 'florida-trail',
+    direction: 'NOBO',
     dataVersion: '2026-09-07',
     name: 'Florida Trail',
     color: '#4a7c59',
@@ -60,6 +66,7 @@ const TRAILS = [
   },
   {
     id: 'ice-age-trail',
+    direction: 'EABO',
     dataVersion: '2026-09-12',
     metaFile: 'iat_meta.json',
     name: 'Ice Age Trail',
@@ -67,10 +74,11 @@ const TRAILS = [
     totalMiles: 1153.1, // certified sections + connecting routes, both hikeable — see CLAUDE.md
     image: 'ice_age_trail_logo.jpg',
     states: ['WI'],
-    termini: ['Potawatomi SP, WI', 'Interstate SP, WI'],
+    termini: ['Interstate SP, WI', 'Potawatomi SP, WI'],
   },
   {
     id: 'natchez-trace-trail',
+    direction: 'NOBO',
     dataVersion: '2026-09-06',
     metaFile: 'ntt_meta.json',
     name: 'Natchez Trace Trail',
@@ -79,9 +87,11 @@ const TRAILS = [
     image: 'natchez_trace_logo.jpg',
     states: ['MS','AL','TN'],
     termini: ['Natchez, MS', 'Nashville, TN'],
+    mileNote: 'Miles are northbound (NOBO), from Natchez, MS toward Nashville, TN. They count only the five hikeable sections, not the parkway between them, and may differ from trail signs and guidebooks.',
   },
   {
     id: 'new-england-trail',
+    direction: 'NOBO',
     dataVersion: '2026-09-13',
     metaFile: 'net_meta.json',
     name: 'New England Trail',
@@ -93,6 +103,7 @@ const TRAILS = [
   },
   {
     id: 'north-country-trail',
+    direction: 'WEBO',
     dataVersion: '2026-09-13',
     metaFile: 'nct_meta.json',
     name: 'North Country Trail',
@@ -107,6 +118,7 @@ const TRAILS = [
   },
   {
     id: 'pacific-crest-trail',
+    direction: 'NOBO',
     dataVersion: '2026-09-13',
     metaFile: 'pct_meta.json',
     name: 'Pacific Crest Trail',
@@ -118,6 +130,7 @@ const TRAILS = [
   },
   {
     id: 'pacific-northwest-trail',
+    direction: 'WEBO',
     dataVersion: '2026-09-13',
     metaFile: 'pnt_meta.json',
     name: 'Pacific Northwest Trail',
@@ -129,6 +142,7 @@ const TRAILS = [
   },
   {
     id: 'potomac-heritage-trail',
+    direction: 'SOBO',
     dataVersion: '2026-11-10',
     metaFile: 'pht_meta.json',
     name: 'Potomac Heritage Trail',
@@ -147,6 +161,7 @@ const TRAILS = [
   // ── Other Trails ───────────────────────────────────────────────────────────
   {
     id: 'co-canal-towpath',
+    direction: 'WEBO',
     dataVersion: '2026-12-26',
     category: 'other',
     metaFile: 'coc_meta.json',
@@ -162,6 +177,6 @@ const TRAILS = [
     states: ['DC','MD'],
     termini: ['Georgetown, DC', 'Cumberland, MD'],
     mileLabel: 'Towpath mile',
-    mileNote: 'Miles are the C&O towpath mileposts, counted upstream from Mile 0 in Georgetown to Cumberland — the same numbers on the posts and in NPS listings.',
+    mileNote: 'Miles are the C&O towpath mileposts, counted westbound (WEBO), upstream from Mile 0 in Georgetown to Cumberland — the same numbers on the posts and in NPS listings.',
   },
 ];

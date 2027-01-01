@@ -1660,7 +1660,20 @@ a.logo { text-decoration: none; }
 .log-hike:first-of-type:last-of-type { border-radius: var(--radius); }
 
 /* display:grid drops the browser's own disclosure triangle, so draw one. */
-.log-hike > .hike-row { position: relative; padding: 10px 14px 10px 34px; border-top: none; }
+.log-hike > .hike-row { position: relative; min-height: 60px; padding: 10px 14px 10px 84px; border-top: none; }
+/* White behind every logo: some are JPEGs, which would show as a white box on
+   the selected row. */
+.hike-logo {
+  position: absolute;
+  left: 32px;
+  top: 10px;
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  object-fit: contain;
+  background: var(--color-white);
+  border-radius: 6px;
+}
 .log-hike > .hike-row::before {
   content: '\25B8';
   position: absolute;
